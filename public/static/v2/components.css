@@ -95,10 +95,6 @@
   transition: width var(--duration-slow) var(--ease-emphasized);
 }
 
-.vc-filters.is-collapsed {
-  width: 60px;
-}
-
 .vc-filters__header {
   display: flex;
   align-items: center;
@@ -123,8 +119,7 @@
   gap: var(--space-2);
 }
 
-.vc-filters.is-collapsed .vc-filters__title-text,
-.vc-filters.is-collapsed .vc-filters__count {
+.vc-filters.is-collapsed .vc-filters__title {
   display: none;
 }
 
@@ -148,7 +143,11 @@
 }
 
 /* The collapse toggle — always visible, in both states, so the panel can
-   always be reopened. */
+   always be reopened. Expanded: a small icon-only button next to the
+   title. Collapsed: it becomes the entire header (icon + a "Mostrar
+   filtros" label), since the title it would otherwise sit next to is
+   hidden — without a label, a lone icon in a narrow column read as a
+   broken/empty box rather than a button. */
 .vc-filters__toggle {
   flex-shrink: 0;
   width: 28px;
@@ -158,18 +157,57 @@
   background: transparent;
   color: var(--color-text-secondary);
   cursor: pointer;
-  display: grid;
-  place-items: center;
-  transition: background var(--duration-fast) var(--ease-standard),
-              transform var(--duration-slow) var(--ease-emphasized);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  transition: background var(--duration-fast) var(--ease-standard);
 }
 
 .vc-filters__toggle:hover {
   background: var(--color-bg-surface-hover);
 }
 
-.vc-filters.is-collapsed .vc-filters__toggle {
+.vc-filters__toggle-icon {
+  flex-shrink: 0;
+  transition: transform var(--duration-slow) var(--ease-emphasized);
+}
+
+.vc-filters.is-collapsed .vc-filters__toggle-icon {
   transform: rotate(180deg);
+}
+
+.vc-filters__toggle-label {
+  display: none;
+}
+
+.vc-filters.is-collapsed {
+  width: 84px;
+}
+
+.vc-filters.is-collapsed .vc-filters__header {
+  flex-direction: column;
+  justify-content: center;
+  height: 100%;
+  padding: var(--space-5) var(--space-2);
+  border-bottom: none;
+}
+
+.vc-filters.is-collapsed .vc-filters__toggle {
+  width: 100%;
+  height: auto;
+  flex-direction: column;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+}
+
+.vc-filters.is-collapsed .vc-filters__toggle-label {
+  display: block;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+  white-space: normal;
+  text-align: center;
 }
 
 /* Everything below the header: search + filter groups. Collapses away
@@ -255,9 +293,32 @@
 
 /* Each group (Categoría / Línea de producto / Tipo de archivo) can be
    collapsed independently by clicking its label — on top of the whole
-   panel's own collapse. */
-.vc-filter-group__toggle-icon {
+   panel's own collapse. Groups start collapsed, so the badge below is
+   what lets a distributor see a selection is active without opening
+   every group to check. */
+.vc-filter-group__label-trailing {
   margin-left: auto;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.vc-filter-group__active-badge {
+  background: var(--brand-500);
+  color: var(--color-text-on-brand);
+  font-size: 11px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1;
+  border-radius: var(--radius-full);
+  padding: 3px 7px;
+}
+
+.vc-filter-group__active-badge:empty {
+  display: none;
+}
+
+.vc-filter-group__toggle-icon {
   flex-shrink: 0;
   color: var(--color-text-muted);
   transition: transform var(--duration-base) var(--ease-standard);
@@ -326,6 +387,48 @@
   margin-left: auto;
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
+}
+
+/* ---------- Active filter chips (priority: with groups collapsed by
+   default, this is what shows what's currently applied without opening
+   the panel, and lets you remove one filter at a time). ---------- */
+.vc-active-filters {
+  display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.vc-active-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  background: var(--brand-50);
+  border: 1px solid var(--brand-200);
+  color: var(--brand-700);
+  border-radius: var(--radius-full);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  font-family: var(--font-family-base);
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-standard);
+}
+
+.vc-active-chip:hover {
+  background: var(--brand-100);
+}
+
+.vc-active-chip--clear {
+  background: none;
+  border-color: var(--color-border-strong);
+  color: var(--color-text-secondary);
+  padding: var(--space-1) var(--space-3);
+}
+
+.vc-active-chip--clear:hover {
+  background: var(--color-bg-surface-hover);
 }
 
 /* ---------- Asset card (priority #3 — "tarjetas con vista previa") ---------- */

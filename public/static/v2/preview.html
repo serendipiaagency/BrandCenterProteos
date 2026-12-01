@@ -73,6 +73,7 @@
       <symbol id="icon-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><line x1="10" y1="12" x2="14" y2="12"/></symbol>
       <symbol id="icon-chevron-left" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></symbol>
       <symbol id="icon-chevron-down" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></symbol>
+      <symbol id="icon-close" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
     </defs>
   </svg>
 
@@ -107,7 +108,8 @@
             <span class="vc-filters__count" id="result-count">24 resultados</span>
           </h2>
           <button class="vc-filters__toggle" onclick="toggleFilters()" title="Contraer/expandir filtros" aria-expanded="true">
-            <svg class="vc-icon"><use href="#icon-chevron-left"/></svg>
+            <svg class="vc-icon vc-filters__toggle-icon"><use href="#icon-chevron-left"/></svg>
+            <span class="vc-filters__toggle-label">Mostrar filtros</span>
           </button>
         </div>
 
@@ -121,78 +123,87 @@
             <button class="vc-filters__clear" onclick="clearFilters()">Limpiar filtros</button>
           </div>
 
-          <div class="vc-filter-group" id="group-categoria">
-            <div class="vc-filter-group__label" role="button" tabindex="0" aria-expanded="true" onclick="toggleFilterGroup('group-categoria')" onkeydown="if(event.key==='Enter'){toggleFilterGroup('group-categoria')}">
+          <div class="vc-filter-group is-collapsed" id="group-categoria">
+            <div class="vc-filter-group__label" role="button" tabindex="0" aria-expanded="false" onclick="toggleFilterGroup('group-categoria')" onkeydown="if(event.key==='Enter'){toggleFilterGroup('group-categoria')}">
               <svg class="vc-icon"><use href="#icon-layers"/></svg> Categoría
-              <svg class="vc-icon vc-filter-group__toggle-icon"><use href="#icon-chevron-down"/></svg>
+              <span class="vc-filter-group__label-trailing">
+                <span class="vc-filter-group__active-badge" id="badge-categoria"></span>
+                <svg class="vc-icon vc-filter-group__toggle-icon"><use href="#icon-chevron-down"/></svg>
+              </span>
             </div>
             <div class="vc-filter-group__options">
               <label class="vc-filter-option">
-                <input type="checkbox" checked onchange="updateCount()" />
+                <input type="checkbox" id="cb-cat-1" data-label="Materiales Comerciales" checked onchange="updateCount()" />
                 Materiales Comerciales <span class="vc-filter-option__count">9</span>
               </label>
               <label class="vc-filter-option">
-                <input type="checkbox" checked onchange="updateCount()" />
+                <input type="checkbox" id="cb-cat-2" data-label="Redes Sociales" checked onchange="updateCount()" />
                 Redes Sociales <span class="vc-filter-option__count">7</span>
               </label>
               <label class="vc-filter-option">
-                <input type="checkbox" onchange="updateCount()" />
+                <input type="checkbox" id="cb-cat-3" data-label="Logotipo" onchange="updateCount()" />
                 Logotipo <span class="vc-filter-option__count">4</span>
               </label>
               <label class="vc-filter-option">
-                <input type="checkbox" onchange="updateCount()" />
+                <input type="checkbox" id="cb-cat-4" data-label="Vídeo (categoría)" onchange="updateCount()" />
                 Vídeo <span class="vc-filter-option__count">4</span>
               </label>
             </div>
             <div class="vc-filter-group__no-match">Sin coincidencias en Categoría.</div>
           </div>
 
-          <div class="vc-filter-group" id="group-linea">
-            <div class="vc-filter-group__label" role="button" tabindex="0" aria-expanded="true" onclick="toggleFilterGroup('group-linea')" onkeydown="if(event.key==='Enter'){toggleFilterGroup('group-linea')}">
+          <div class="vc-filter-group is-collapsed" id="group-linea">
+            <div class="vc-filter-group__label" role="button" tabindex="0" aria-expanded="false" onclick="toggleFilterGroup('group-linea')" onkeydown="if(event.key==='Enter'){toggleFilterGroup('group-linea')}">
               <svg class="vc-icon"><use href="#icon-tag"/></svg> Línea de producto
-              <svg class="vc-icon vc-filter-group__toggle-icon"><use href="#icon-chevron-down"/></svg>
+              <span class="vc-filter-group__label-trailing">
+                <span class="vc-filter-group__active-badge" id="badge-linea"></span>
+                <svg class="vc-icon vc-filter-group__toggle-icon"><use href="#icon-chevron-down"/></svg>
+              </span>
             </div>
             <div class="vc-filter-group__options">
               <label class="vc-filter-option">
-                <input type="checkbox" checked onchange="updateCount()" />
+                <input type="checkbox" id="cb-linea-1" data-label="VELURIA" checked onchange="updateCount()" />
                 VELURIA <span class="vc-filter-option__count">12</span>
               </label>
               <label class="vc-filter-option">
-                <input type="checkbox" checked onchange="updateCount()" />
+                <input type="checkbox" id="cb-linea-2" data-label="REVEAL" checked onchange="updateCount()" />
                 REVEAL <span class="vc-filter-option__count">6</span>
               </label>
               <label class="vc-filter-option">
-                <input type="checkbox" onchange="updateCount()" />
+                <input type="checkbox" id="cb-linea-3" data-label="SMARTKER" onchange="updateCount()" />
                 SMARTKER <span class="vc-filter-option__count">5</span>
               </label>
               <label class="vc-filter-option">
-                <input type="checkbox" onchange="updateCount()" />
+                <input type="checkbox" id="cb-linea-4" data-label="PLUS" onchange="updateCount()" />
                 PLUS <span class="vc-filter-option__count">8</span>
               </label>
             </div>
             <div class="vc-filter-group__no-match">Sin coincidencias en Línea de producto.</div>
           </div>
 
-          <div class="vc-filter-group" id="group-tipo">
-            <div class="vc-filter-group__label" role="button" tabindex="0" aria-expanded="true" onclick="toggleFilterGroup('group-tipo')" onkeydown="if(event.key==='Enter'){toggleFilterGroup('group-tipo')}">
+          <div class="vc-filter-group is-collapsed" id="group-tipo">
+            <div class="vc-filter-group__label" role="button" tabindex="0" aria-expanded="false" onclick="toggleFilterGroup('group-tipo')" onkeydown="if(event.key==='Enter'){toggleFilterGroup('group-tipo')}">
               <svg class="vc-icon"><use href="#icon-file"/></svg> Tipo de archivo
-              <svg class="vc-icon vc-filter-group__toggle-icon"><use href="#icon-chevron-down"/></svg>
+              <span class="vc-filter-group__label-trailing">
+                <span class="vc-filter-group__active-badge" id="badge-tipo"></span>
+                <svg class="vc-icon vc-filter-group__toggle-icon"><use href="#icon-chevron-down"/></svg>
+              </span>
             </div>
             <div class="vc-filter-group__options">
               <label class="vc-filter-option">
-                <input type="checkbox" checked onchange="updateCount()" />
+                <input type="checkbox" id="cb-tipo-1" data-label="PDF" checked onchange="updateCount()" />
                 PDF <span class="vc-filter-option__count">14</span>
               </label>
               <label class="vc-filter-option">
-                <input type="checkbox" checked onchange="updateCount()" />
+                <input type="checkbox" id="cb-tipo-2" data-label="Imagen" checked onchange="updateCount()" />
                 Imagen <span class="vc-filter-option__count">6</span>
               </label>
               <label class="vc-filter-option">
-                <input type="checkbox" onchange="updateCount()" />
+                <input type="checkbox" id="cb-tipo-3" data-label="Vídeo (tipo de archivo)" onchange="updateCount()" />
                 Vídeo <span class="vc-filter-option__count">3</span>
               </label>
               <label class="vc-filter-option">
-                <input type="checkbox" onchange="updateCount()" />
+                <input type="checkbox" id="cb-tipo-4" data-label="ZIP" onchange="updateCount()" />
                 ZIP <span class="vc-filter-option__count">1</span>
               </label>
             </div>
@@ -204,6 +215,8 @@
       <!-- ===== Contenido ===== -->
       <div>
         <h1 class="vc-section-title">Materiales</h1>
+
+        <div class="vc-active-filters" id="active-filters"></div>
 
         <div class="vc-grid" id="asset-grid">
 
@@ -329,6 +342,43 @@
       // rediseño al catálogo en v2").
       const checked = document.querySelectorAll('.vc-filter-group input:checked').length
       document.getElementById('result-count').textContent = (checked * 3) + ' resultados'
+      updateGroupBadges()
+      renderActiveChips()
+    }
+    // Groups start collapsed, so this badge on each group's label is what
+    // tells you a selection is active inside without opening it.
+    function updateGroupBadges() {
+      ;[
+        ['group-categoria', 'badge-categoria'],
+        ['group-linea', 'badge-linea'],
+        ['group-tipo', 'badge-tipo'],
+      ].forEach(([groupId, badgeId]) => {
+        const count = document.querySelectorAll('#' + groupId + ' input:checked').length
+        document.getElementById(badgeId).textContent = count > 0 ? String(count) : ''
+      })
+    }
+    // A removable chip per active filter, shown above the grid — so you can
+    // see and undo what's applied without opening any (collapsed) group.
+    function renderActiveChips() {
+      const container = document.getElementById('active-filters')
+      const checked = Array.from(document.querySelectorAll('.vc-filter-group input:checked'))
+      if (!checked.length) {
+        container.style.display = 'none'
+        container.innerHTML = ''
+        return
+      }
+      container.style.display = 'flex'
+      container.innerHTML = checked.map(cb => `
+        <button class="vc-active-chip" onclick="removeActiveFilter('${cb.id}')" title="Quitar filtro">
+          ${cb.dataset.label}
+          <svg class="vc-icon" style="width:.7em;height:.7em;"><use href="#icon-close"/></svg>
+        </button>
+      `).join('') + '<button class="vc-active-chip vc-active-chip--clear" onclick="clearFilters()">Limpiar todo</button>'
+    }
+    function removeActiveFilter(checkboxId) {
+      const cb = document.getElementById(checkboxId)
+      if (cb) cb.checked = false
+      updateCount()
     }
     function clearFilters() {
       document.querySelectorAll('.vc-filter-group input[type="checkbox"]').forEach(cb => cb.checked = false)
@@ -434,6 +484,11 @@
       }, 500)
     }, { rootMargin: '200px' })
     observer.observe(sentinel)
+
+    // Reflect the default-checked options (groups start collapsed) in the
+    // badges and the active-filter chips as soon as the page loads, not
+    // just after the first click.
+    updateCount()
   </script>
 </body>
 </html>
