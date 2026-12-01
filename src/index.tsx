@@ -3,6 +3,7 @@ import { cors } from 'hono/cors'
 import { serveStatic } from 'hono/cloudflare-workers'
 import type { FC } from 'hono/jsx'
 import { changePasswordHTML } from './change-password-html'
+import { V2CatalogPage } from './v2-catalog-template'
 import { forgotPasswordHTML } from './forgot-password-html'
 import { resetPasswordHTML } from './reset-password-html'
 import * as XLSX from 'xlsx'
@@ -4591,6 +4592,25 @@ app.get('/category/:categoryName', (c) => {
       </body>
     </html>
   )
+})
+
+// ============================================
+// v2 catalog (redesign) — same API, same client-side auth as the routes
+// above, new front end (public/static/v2/). Not linked from any
+// production page; lives only on the `v2` branch. See docs/v2/.
+// ============================================
+app.get('/catalog-v2', (c) => {
+  return c.html(<V2CatalogPage />)
+})
+
+app.get('/brand-v2/:brandName', (c) => {
+  const brandName = c.req.param('brandName')
+  return c.html(<V2CatalogPage brandFilter={brandName} />)
+})
+
+app.get('/category-v2/:categoryName', (c) => {
+  const categoryName = c.req.param('categoryName')
+  return c.html(<V2CatalogPage categoryFilter={categoryName} />)
 })
 
 export default app
