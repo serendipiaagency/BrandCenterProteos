@@ -69,6 +69,7 @@
       <symbol id="icon-tag" viewBox="0 0 24 24"><path d="M20.59 13.41 11 3.83A2 2 0 0 0 9.59 3.2L3.2 3.2a1 1 0 0 0-1 1v6.39a2 2 0 0 0 .63 1.41l9.58 9.59a2 2 0 0 0 2.83 0l6.35-6.35a2 2 0 0 0 0-2.83z"/><circle cx="8.5" cy="8.5" r="1.5"/></symbol>
       <symbol id="icon-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></symbol>
       <symbol id="icon-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><line x1="10" y1="12" x2="14" y2="12"/></symbol>
+      <symbol id="icon-chevron-left" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></symbol>
     </defs>
   </svg>
 
@@ -78,11 +79,7 @@
         <span class="vc-logo__mark">PB</span>
         PBSerum Brand Center
       </a>
-      <div class="vc-search">
-        <svg class="vc-icon vc-search__icon"><use href="#icon-search"/></svg>
-        <input type="text" placeholder="Buscar materiales, p. ej. &quot;Veluria social media&quot;…" />
-      </div>
-      <button class="vc-btn vc-btn--ghost" style="background:rgba(255,255,255,.14); border-color:transparent; color:#fff;">
+      <button class="vc-btn vc-btn--ghost" style="background:rgba(255,255,255,.14); border-color:transparent; color:#fff; margin-left:auto;">
         <svg class="vc-icon"><use href="#icon-heart"/></svg> Mis favoritos
       </button>
     </div>
@@ -90,79 +87,96 @@
 
   <div class="vc-note">
     <strong>Vista previa de componentes (no conectada a datos reales todavía).</strong>
-    Esto es la Fase 4 del plan (sistema de diseño + componentes base), antes de conectarlo al catálogo de verdad.
+    Panel de filtros colapsable, buscador integrado en el propio panel (ya no en la cabecera) y scroll infinito en vez de paginación — haz scroll hasta el final de la cuadrícula para verlo cargar más.
     Build en <code>/static/v2/</code> — no toca ningún archivo del catálogo actual en producción.
-    Las fotos son bloques de color de ejemplo (sin material real todavía); en la app ya construida se usan las miniaturas reales de cada archivo.
   </div>
 
   <main class="vc-shell">
     <div class="vc-layout">
 
-      <!-- ===== Panel de filtros único — sustituye los dos paneles separados de hoy ===== -->
-      <aside class="vc-filters">
+      <!-- ===== Panel de filtros único, colapsable — sustituye los dos paneles
+           separados de hoy. El buscador vive dentro de este mismo panel. ===== -->
+      <aside class="vc-filters" id="filters-panel">
         <div class="vc-filters__header">
-          <h2 class="vc-filters__title">Filtros <span class="vc-filters__count" id="result-count">24 resultados</span></h2>
-          <button class="vc-filters__clear" onclick="clearFilters()">Limpiar</button>
+          <h2 class="vc-filters__title">
+            <svg class="vc-icon"><use href="#icon-layers"/></svg>
+            <span class="vc-filters__title-text">Filtros</span>
+            <span class="vc-filters__count" id="result-count">24 resultados</span>
+          </h2>
+          <button class="vc-filters__toggle" onclick="toggleFilters()" title="Contraer/expandir filtros" aria-expanded="true">
+            <svg class="vc-icon"><use href="#icon-chevron-left"/></svg>
+          </button>
         </div>
 
-        <div class="vc-filter-group">
-          <div class="vc-filter-group__label"><svg class="vc-icon"><use href="#icon-layers"/></svg> Categoría</div>
-          <label class="vc-filter-option">
-            <input type="checkbox" checked onchange="updateCount()" />
-            Materiales Comerciales <span class="vc-filter-option__count">9</span>
-          </label>
-          <label class="vc-filter-option">
-            <input type="checkbox" checked onchange="updateCount()" />
-            Redes Sociales <span class="vc-filter-option__count">7</span>
-          </label>
-          <label class="vc-filter-option">
-            <input type="checkbox" onchange="updateCount()" />
-            Logotipo <span class="vc-filter-option__count">4</span>
-          </label>
-          <label class="vc-filter-option">
-            <input type="checkbox" onchange="updateCount()" />
-            Vídeo <span class="vc-filter-option__count">4</span>
-          </label>
-        </div>
+        <div class="vc-filters__body">
+          <div class="vc-filters__search">
+            <svg class="vc-icon vc-filters__search-icon"><use href="#icon-search"/></svg>
+            <input type="text" placeholder="Buscar materiales…" onkeyup="updateCount()" />
+          </div>
 
-        <div class="vc-filter-group">
-          <div class="vc-filter-group__label"><svg class="vc-icon"><use href="#icon-tag"/></svg> Línea de producto</div>
-          <label class="vc-filter-option">
-            <input type="checkbox" checked onchange="updateCount()" />
-            VELURIA <span class="vc-filter-option__count">12</span>
-          </label>
-          <label class="vc-filter-option">
-            <input type="checkbox" checked onchange="updateCount()" />
-            REVEAL <span class="vc-filter-option__count">6</span>
-          </label>
-          <label class="vc-filter-option">
-            <input type="checkbox" onchange="updateCount()" />
-            SMARTKER <span class="vc-filter-option__count">5</span>
-          </label>
-          <label class="vc-filter-option">
-            <input type="checkbox" onchange="updateCount()" />
-            PLUS <span class="vc-filter-option__count">8</span>
-          </label>
-        </div>
+          <div style="padding: var(--space-3) var(--space-4) 0; display:flex; justify-content:flex-end;">
+            <button class="vc-filters__clear" onclick="clearFilters()">Limpiar filtros</button>
+          </div>
 
-        <div class="vc-filter-group">
-          <div class="vc-filter-group__label"><svg class="vc-icon"><use href="#icon-file"/></svg> Tipo de archivo</div>
-          <label class="vc-filter-option">
-            <input type="checkbox" checked onchange="updateCount()" />
-            PDF <span class="vc-filter-option__count">14</span>
-          </label>
-          <label class="vc-filter-option">
-            <input type="checkbox" checked onchange="updateCount()" />
-            Imagen <span class="vc-filter-option__count">6</span>
-          </label>
-          <label class="vc-filter-option">
-            <input type="checkbox" onchange="updateCount()" />
-            Vídeo <span class="vc-filter-option__count">3</span>
-          </label>
-          <label class="vc-filter-option">
-            <input type="checkbox" onchange="updateCount()" />
-            ZIP <span class="vc-filter-option__count">1</span>
-          </label>
+          <div class="vc-filter-group">
+            <div class="vc-filter-group__label"><svg class="vc-icon"><use href="#icon-layers"/></svg> Categoría</div>
+            <label class="vc-filter-option">
+              <input type="checkbox" checked onchange="updateCount()" />
+              Materiales Comerciales <span class="vc-filter-option__count">9</span>
+            </label>
+            <label class="vc-filter-option">
+              <input type="checkbox" checked onchange="updateCount()" />
+              Redes Sociales <span class="vc-filter-option__count">7</span>
+            </label>
+            <label class="vc-filter-option">
+              <input type="checkbox" onchange="updateCount()" />
+              Logotipo <span class="vc-filter-option__count">4</span>
+            </label>
+            <label class="vc-filter-option">
+              <input type="checkbox" onchange="updateCount()" />
+              Vídeo <span class="vc-filter-option__count">4</span>
+            </label>
+          </div>
+
+          <div class="vc-filter-group">
+            <div class="vc-filter-group__label"><svg class="vc-icon"><use href="#icon-tag"/></svg> Línea de producto</div>
+            <label class="vc-filter-option">
+              <input type="checkbox" checked onchange="updateCount()" />
+              VELURIA <span class="vc-filter-option__count">12</span>
+            </label>
+            <label class="vc-filter-option">
+              <input type="checkbox" checked onchange="updateCount()" />
+              REVEAL <span class="vc-filter-option__count">6</span>
+            </label>
+            <label class="vc-filter-option">
+              <input type="checkbox" onchange="updateCount()" />
+              SMARTKER <span class="vc-filter-option__count">5</span>
+            </label>
+            <label class="vc-filter-option">
+              <input type="checkbox" onchange="updateCount()" />
+              PLUS <span class="vc-filter-option__count">8</span>
+            </label>
+          </div>
+
+          <div class="vc-filter-group">
+            <div class="vc-filter-group__label"><svg class="vc-icon"><use href="#icon-file"/></svg> Tipo de archivo</div>
+            <label class="vc-filter-option">
+              <input type="checkbox" checked onchange="updateCount()" />
+              PDF <span class="vc-filter-option__count">14</span>
+            </label>
+            <label class="vc-filter-option">
+              <input type="checkbox" checked onchange="updateCount()" />
+              Imagen <span class="vc-filter-option__count">6</span>
+            </label>
+            <label class="vc-filter-option">
+              <input type="checkbox" onchange="updateCount()" />
+              Vídeo <span class="vc-filter-option__count">3</span>
+            </label>
+            <label class="vc-filter-option">
+              <input type="checkbox" onchange="updateCount()" />
+              ZIP <span class="vc-filter-option__count">1</span>
+            </label>
+          </div>
         </div>
       </aside>
 
@@ -170,7 +184,7 @@
       <div>
         <h1 class="vc-section-title">Materiales</h1>
 
-        <div class="vc-grid">
+        <div class="vc-grid" id="asset-grid">
 
           <!-- Card 1 -->
           <article class="vc-card">
@@ -252,26 +266,40 @@
             </div>
           </article>
 
-          <!-- Skeletons: progressive loading state -->
-          <article class="vc-card">
-            <div class="vc-skeleton vc-skeleton--card"></div>
-            <div class="vc-card__body">
-              <div class="vc-skeleton" style="height:14px; width:80%;"></div>
-              <div class="vc-skeleton" style="height:12px; width:50%;"></div>
-            </div>
-          </article>
-          <article class="vc-card">
-            <div class="vc-skeleton vc-skeleton--card"></div>
-            <div class="vc-card__body">
-              <div class="vc-skeleton" style="height:14px; width:70%;"></div>
-              <div class="vc-skeleton" style="height:12px; width:40%;"></div>
-            </div>
-          </article>
-
         </div>
+
+        <!-- Scroll infinito: este bloque vive FUERA de la cuadrícula (no es
+             grid-column: 1/-1 dentro de ella) para que el observer lo pueda
+             mover/quitar sin recalcular el grid entero. -->
+        <div class="vc-scroll-sentinel" id="scroll-sentinel">
+          <div class="vc-spinner"></div>
+          Cargando más materiales…
+        </div>
+
       </div>
     </div>
   </main>
+
+  <template id="card-template">
+    <article class="vc-card">
+      <div class="vc-card__preview" style="__BG__">
+        <div class="vc-photo-placeholder" style="__ICON_COLOR__"><svg class="vc-icon" style="width:2.5rem;height:2.5rem;"><use href="#icon-file"/></svg></div>
+        <span class="vc-card__filetype">__TYPE__</span>
+        <button class="vc-card__favorite" aria-pressed="false" onclick="toggleFav(this)"><svg class="vc-icon"><use href="#icon-heart"/></svg></button>
+      </div>
+      <div class="vc-card__body">
+        <h3 class="vc-card__title">__TITLE__</h3>
+        <div class="vc-card__meta">
+          <span class="vc-chip">__BRAND__</span>
+          <span class="vc-chip">__CATEGORY__</span>
+        </div>
+        <div class="vc-card__footer">
+          <span class="vc-card__size">__SIZE__</span>
+          <button class="vc-btn vc-btn--icon vc-btn--ghost" title="Descargar"><svg class="vc-icon"><use href="#icon-download"/></svg></button>
+        </div>
+      </div>
+    </article>
+  </template>
 
   <script>
     function updateCount() {
@@ -289,6 +317,71 @@
       const pressed = btn.getAttribute('aria-pressed') === 'true'
       btn.setAttribute('aria-pressed', String(!pressed))
     }
+    function toggleFilters() {
+      const panel = document.getElementById('filters-panel')
+      const collapsed = panel.classList.toggle('is-collapsed')
+      panel.querySelector('.vc-filters__toggle').setAttribute('aria-expanded', String(!collapsed))
+    }
+
+    // ---- Infinite scroll demo ----
+    // Real implementation (Fase "Aplicar el rediseño"): the sentinel
+    // triggers a fetch of the next page from /api/public/assets with an
+    // offset/cursor, same idea, real data instead of this mock generator.
+    const MOCK_BATCHES = [
+      [
+        { bg: 'linear-gradient(135deg, var(--brand-100), var(--brand-300))', iconColor: '', type: 'PDF', title: 'REVEAL — Ficha técnica tratamiento', brand: 'REVEAL', category: 'Materiales Comerciales', size: '2,1 MB' },
+        { bg: 'linear-gradient(135deg, var(--accent-100), var(--accent-300))', iconColor: 'color:var(--accent-700);', type: 'JPG', title: 'VELURIA — Banner redes', brand: 'VELURIA', category: 'Redes Sociales', size: '1,4 MB' },
+        { bg: 'var(--brand-50)', iconColor: 'color:var(--brand-300);', type: 'PDF', title: 'PLUS — Guía de uso ES', brand: 'PLUS', category: 'Materiales Comerciales', size: '4,6 MB' },
+      ],
+      [
+        { bg: 'linear-gradient(135deg, var(--gray-700), var(--gray-900))', iconColor: 'color:var(--gray-400);', type: 'MP4', title: 'REVEAL — Testimonios clientes', brand: 'REVEAL', category: 'Vídeo', size: '58 MB' },
+        { bg: 'linear-gradient(135deg, var(--brand-100), var(--brand-300))', iconColor: '', type: 'PDF', title: 'SMARTKER — Díptico EN', brand: 'SMARTKER', category: 'Materiales Comerciales', size: '3,0 MB' },
+      ],
+    ]
+    let batchIndex = 0
+
+    function appendBatch(items) {
+      const tpl = document.getElementById('card-template')
+      const grid = document.getElementById('asset-grid')
+      items.forEach(item => {
+        const html = tpl.innerHTML
+          .replace('__BG__', 'background:' + item.bg + ';')
+          .replace('__ICON_COLOR__', item.iconColor)
+          .replace('__TYPE__', item.type)
+          .replace('__TITLE__', item.title)
+          .replace('__BRAND__', item.brand)
+          .replace('__CATEGORY__', item.category)
+          .replace('__SIZE__', item.size)
+        const wrapper = document.createElement('div')
+        wrapper.innerHTML = html
+        grid.appendChild(wrapper.firstElementChild)
+      })
+    }
+
+    const sentinel = document.getElementById('scroll-sentinel')
+    let isLoadingMore = false // guards against the observer firing again
+                               // while a "page" is already loading — without
+                               // this, a sentinel that stays near the
+                               // viewport during the delay can trigger
+                               // duplicate loads of the same batch.
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries[0].isIntersecting || isLoadingMore) return
+      if (batchIndex >= MOCK_BATCHES.length) {
+        observer.disconnect()
+        sentinel.classList.add('vc-scroll-sentinel--end')
+        sentinel.innerHTML = 'Has llegado al final — no hay más materiales que coincidan con estos filtros.'
+        return
+      }
+      isLoadingMore = true
+      // Simulate a short network delay so the loading state is visible,
+      // same as it will be with the real API.
+      setTimeout(() => {
+        appendBatch(MOCK_BATCHES[batchIndex])
+        batchIndex++
+        isLoadingMore = false
+      }, 500)
+    }, { rootMargin: '200px' })
+    observer.observe(sentinel)
   </script>
 </body>
 </html>

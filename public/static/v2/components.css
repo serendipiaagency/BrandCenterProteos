@@ -51,49 +51,16 @@
   font-size: var(--font-size-sm);
 }
 
-/* ---------- Search, prominent (priority #4 in the audit — doesn't exist today) ---------- */
-.vc-search {
-  position: relative;
-  flex: 1;
-  max-width: 640px;
-}
-
-.vc-search input {
-  width: 100%;
-  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-10);
-  border-radius: var(--radius-full);
-  border: none;
-  background: rgba(255, 255, 255, 0.14);
-  color: var(--color-text-on-brand);
-  font-family: var(--font-family-base);
-  font-size: var(--font-size-sm);
-  transition: background var(--duration-base) var(--ease-standard);
-}
-
-.vc-search input::placeholder {
-  color: rgba(255, 255, 255, 0.7);
-}
-
-.vc-search input:focus {
-  background: rgba(255, 255, 255, 0.22);
-  outline: none;
-}
-
-.vc-search__icon {
-  position: absolute;
-  left: var(--space-4);
-  top: 50%;
-  transform: translateY(-50%);
-  color: rgba(255, 255, 255, 0.75);
-  pointer-events: none;
-}
-
-/* ---------- Main layout: one filter panel + content ---------- */
+/* ---------- Main layout: one filter panel + content ----------
+   .vc-filters owns its own width (animatable); the grid column is "auto"
+   so it just follows that width. This is what makes the collapse/expand
+   transition smooth — animating grid-template-columns directly is not
+   reliably supported everywhere. */
 .vc-layout {
   display: grid;
-  grid-template-columns: 300px 1fr;
-  gap: var(--space-8);
-  padding: var(--space-8) 0;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-6);
+  padding: var(--space-6) 0 var(--space-8);
   align-items: start;
 }
 
@@ -101,11 +68,24 @@
   .vc-layout {
     grid-template-columns: 1fr;
   }
+  /* On narrow screens the panel behaves like a drawer that sits above the
+     grid when open, instead of a side column — there's no room for both. */
+  .vc-filters {
+    width: auto !important;
+    position: static;
+    max-height: none;
+  }
+  .vc-filters.is-collapsed .vc-filters__body {
+    display: none;
+  }
 }
 
 /* ---------- Unified filter panel (priority #2 — replaces the current
-   two separate sections for Product Lines + Category) ---------- */
+   two separate sections for Product Lines + Category). Search lives
+   inside this same panel now, not off in the header — searching and
+   filtering are one block, not two. ---------- */
 .vc-filters {
+  width: 300px;
   background: var(--color-bg-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -113,15 +93,24 @@
   position: sticky;
   top: var(--space-6);
   max-height: calc(100vh - var(--space-12));
-  overflow-y: auto;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: width var(--duration-slow) var(--ease-emphasized);
+}
+
+.vc-filters.is-collapsed {
+  width: 60px;
 }
 
 .vc-filters__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-5) var(--space-5) var(--space-4);
+  gap: var(--space-2);
+  padding: var(--space-4);
   border-bottom: 1px solid var(--color-border);
+  flex-shrink: 0;
 }
 
 .vc-filters__title {
@@ -131,6 +120,16 @@
   letter-spacing: 0.06em;
   color: var(--color-text-primary);
   margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.vc-filters.is-collapsed .vc-filters__title-text,
+.vc-filters.is-collapsed .vc-filters__count {
+  display: none;
 }
 
 .vc-filters__count {
@@ -149,6 +148,82 @@
   cursor: pointer;
   font-weight: var(--font-weight-semibold);
   padding: 0;
+  white-space: nowrap;
+}
+
+/* The collapse toggle — always visible, in both states, so the panel can
+   always be reopened. */
+.vc-filters__toggle {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background var(--duration-fast) var(--ease-standard),
+              transform var(--duration-slow) var(--ease-emphasized);
+}
+
+.vc-filters__toggle:hover {
+  background: var(--color-bg-surface-hover);
+}
+
+.vc-filters.is-collapsed .vc-filters__toggle {
+  transform: rotate(180deg);
+}
+
+/* Everything below the header: search + filter groups. Collapses away
+   cleanly (not just visually squeezed) when the panel is collapsed. */
+.vc-filters__body {
+  overflow-y: auto;
+  min-width: 300px; /* keeps content from reflowing/wrapping mid-transition */
+}
+
+.vc-filters.is-collapsed .vc-filters__body {
+  display: none;
+}
+
+/* Search, integrated at the top of the filter panel itself */
+.vc-filters__search {
+  position: relative;
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.vc-filters__search input {
+  width: 100%;
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-8);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-bg-page);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-sm);
+  transition: border-color var(--duration-base) var(--ease-standard),
+              background var(--duration-base) var(--ease-standard);
+}
+
+.vc-filters__search input::placeholder {
+  color: var(--color-text-muted);
+}
+
+.vc-filters__search input:focus {
+  border-color: var(--brand-400);
+  background: var(--color-bg-surface);
+  outline: none;
+}
+
+.vc-filters__search-icon {
+  position: absolute;
+  left: calc(var(--space-4) + var(--space-2));
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-text-muted);
+  pointer-events: none;
 }
 
 /* A single scrollable group per dimension (category / line / type), all
@@ -389,6 +464,35 @@
 .vc-skeleton--card {
   aspect-ratio: 4 / 3;
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+/* ---------- Infinite scroll (replaces pagination) ---------- */
+.vc-scroll-sentinel {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-8) 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.vc-spinner {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--color-border);
+  border-top-color: var(--brand-500);
+  animation: vc-spin 0.7s linear infinite;
+}
+
+@keyframes vc-spin {
+  to { transform: rotate(360deg); }
+}
+
+.vc-scroll-sentinel--end {
+  color: var(--color-text-muted);
 }
 
 /* ---------- Empty state ---------- */
