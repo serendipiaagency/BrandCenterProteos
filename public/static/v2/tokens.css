@@ -1,0 +1,173 @@
+/* ============================================================
+   Brand Center PBSerum — Design Tokens (v2)
+   ============================================================
+   Single source of truth for color, typography, spacing, radii,
+   shadows and motion. Loaded once, before any page-specific
+   stylesheet, by both the catalog and the admin panel.
+
+   Provisional palette: built from the one corporate color already
+   in production (#002f56) plus a neutral accent, since we don't yet
+   have PBSerum's official brand guide / logo files. Swap the
+   --brand-* values below once those arrive — nothing else should
+   need to change, every component is built on top of these tokens.
+   ============================================================ */
+
+:root {
+  /* ---- Brand color — primary (from current production, #002f56) ---- */
+  --brand-50:  #eef4f9;
+  --brand-100: #d6e4ef;
+  --brand-200: #adc9df;
+  --brand-300: #7ea9cb;
+  --brand-400: #3d6b96;
+  --brand-500: #002f56; /* <- the actual PBSerum corporate blue in use today */
+  --brand-600: #002747;
+  --brand-700: #001f3a;
+  --brand-800: #00172c;
+  --brand-900: #000f1e;
+
+  /* ---- Accent — provisional, for highlights/CTAs distinct from brand blue.
+     Today's code has no real secondary color (every "accent" variable is
+     just an alias of the same blue) — this is the first real one. ---- */
+  --accent-50:  #fff7ed;
+  --accent-100: #ffedd5;
+  --accent-300: #fdba74;
+  --accent-500: #f59e0b; /* warm amber — already used for "favorite"/highlight accents in Informes charts, reused deliberately for continuity */
+  --accent-600: #d97706;
+  --accent-700: #b45309;
+
+  /* ---- Neutrals — one consistent gray scale shared by every page
+     (today catalog.css and styles.css each define their own, slightly
+     different grays) ---- */
+  --gray-0:   #ffffff;
+  --gray-50:  #f8f9fb;
+  --gray-100: #f1f3f6;
+  --gray-200: #e3e7ed;
+  --gray-300: #cdd3dc;
+  --gray-400: #a3abb8;
+  --gray-500: #78818f;
+  --gray-600: #565e6b;
+  --gray-700: #3b414c;
+  --gray-800: #262a31;
+  --gray-900: #15171b;
+
+  /* ---- Semantic colors ---- */
+  --color-success: #15803d;
+  --color-success-bg: #ecfdf3;
+  --color-warning: #b45309;
+  --color-warning-bg: #fffbeb;
+  --color-error: #b91c1c;
+  --color-error-bg: #fef2f2;
+  --color-info: var(--brand-500);
+  --color-info-bg: var(--brand-50);
+
+  /* ---- Semantic aliases (what components should actually reference) ---- */
+  --color-bg-page: var(--gray-50);
+  --color-bg-surface: var(--gray-0);
+  --color-bg-surface-hover: var(--gray-100);
+  --color-border: var(--gray-200);
+  --color-border-strong: var(--gray-300);
+  --color-text-primary: var(--gray-900);
+  --color-text-secondary: var(--gray-600);
+  --color-text-muted: var(--gray-500);
+  --color-text-on-brand: var(--gray-0);
+  --color-link: var(--brand-500);
+  --color-focus-ring: var(--brand-400);
+
+  /* ---- Typography ----
+     Keeping Manrope: already loaded via Google Fonts in every page
+     today, modern, good legibility at small sizes (important for
+     dense filter/table UI). No reason to replace it without a brand
+     guide saying otherwise. */
+  --font-family-base: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-family-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+
+  --font-size-xs:   0.75rem;  /* 12px — meta text, badges */
+  --font-size-sm:   0.875rem; /* 14px — body small, table cells */
+  --font-size-base: 1rem;     /* 16px — body */
+  --font-size-md:   1.125rem; /* 18px — card titles */
+  --font-size-lg:   1.375rem; /* 22px — section headings */
+  --font-size-xl:   1.75rem;  /* 28px — page titles */
+  --font-size-2xl:  2.25rem;  /* 36px — hero/welcome */
+
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --font-weight-extrabold: 800;
+
+  --line-height-tight: 1.2;
+  --line-height-base: 1.5;
+  --line-height-relaxed: 1.7;
+
+  /* ---- Spacing — 4px base grid ---- */
+  --space-1:  0.25rem; /* 4px */
+  --space-2:  0.5rem;  /* 8px */
+  --space-3:  0.75rem; /* 12px */
+  --space-4:  1rem;    /* 16px */
+  --space-5:  1.25rem; /* 20px */
+  --space-6:  1.5rem;  /* 24px */
+  --space-8:  2rem;    /* 32px */
+  --space-10: 2.5rem;  /* 40px */
+  --space-12: 3rem;    /* 48px */
+  --space-16: 4rem;    /* 64px */
+
+  /* ---- Radii ---- */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-full: 9999px;
+
+  /* ---- Elevation ---- */
+  --shadow-sm: 0 1px 2px rgba(21, 23, 27, 0.06);
+  --shadow-md: 0 4px 12px rgba(21, 23, 27, 0.08);
+  --shadow-lg: 0 12px 32px rgba(21, 23, 27, 0.12);
+  --shadow-focus: 0 0 0 3px var(--brand-100);
+
+  /* ---- Motion ---- */
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+
+  /* ---- Breakpoints (for reference in JS; CSS uses literal px in queries) ---- */
+  --breakpoint-sm: 480px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+}
+
+/* Base reset + global defaults built on the tokens above */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-base);
+  color: var(--color-text-primary);
+  background: var(--color-bg-page);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Visible, consistent focus state everywhere — current code has no
+   deliberate focus style, which is an accessibility gap flagged in
+   the audit. */
+:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+  border-radius: var(--radius-sm);
+}
+
+/* Respect reduced-motion preferences for all transition-based components */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

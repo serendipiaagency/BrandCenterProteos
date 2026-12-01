@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Brand Center PBSerum — Vista previa del rediseño (v2)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css" rel="stylesheet" />
+  <link href="tokens.css" rel="stylesheet" />
+  <link href="components.css" rel="stylesheet" />
+  <style>
+    /* Page-only styling, not part of the reusable component system */
+    .vc-note {
+      background: var(--accent-50);
+      border: 1px solid var(--accent-300);
+      color: var(--accent-700);
+      border-radius: var(--radius-md);
+      padding: var(--space-3) var(--space-4);
+      font-size: var(--font-size-sm);
+      margin: var(--space-4) auto 0;
+      max-width: 1360px;
+    }
+    .vc-note strong { color: var(--accent-700); }
+    .vc-section-title {
+      font-size: var(--font-size-lg);
+      font-weight: var(--font-weight-bold);
+      margin: 0 0 var(--space-4);
+    }
+  </style>
+</head>
+<body>
+
+  <header class="vc-header">
+    <div class="vc-header__inner">
+      <a href="#" class="vc-logo">
+        <span class="vc-logo__mark">PB</span>
+        PBSerum Brand Center
+      </a>
+      <div class="vc-search">
+        <i class="fas fa-search vc-search__icon"></i>
+        <input type="text" placeholder="Buscar materiales, p. ej. &quot;Veluria social media&quot;…" />
+      </div>
+      <button class="vc-btn vc-btn--ghost" style="background:rgba(255,255,255,.14); border-color:transparent; color:#fff;">
+        <i class="fas fa-heart"></i> Mis favoritos
+      </button>
+    </div>
+  </header>
+
+  <div class="vc-note">
+    <strong>Vista previa de componentes (no conectada a datos reales todavía).</strong>
+    Esto es la Fase 4 del plan (sistema de diseño + componentes base), antes de conectarlo al catálogo de verdad.
+    Build en <code>/static/v2/</code> — no toca ningún archivo del catálogo actual en producción.
+  </div>
+
+  <main class="vc-shell">
+    <div class="vc-layout">
+
+      <!-- ===== Panel de filtros único — sustituye los dos paneles separados de hoy ===== -->
+      <aside class="vc-filters">
+        <div class="vc-filters__header">
+          <h2 class="vc-filters__title">Filtros <span class="vc-filters__count" id="result-count">24 resultados</span></h2>
+          <button class="vc-filters__clear" onclick="clearFilters()">Limpiar</button>
+        </div>
+
+        <div class="vc-filter-group">
+          <div class="vc-filter-group__label"><i class="fas fa-layer-group"></i> Categoría</div>
+          <label class="vc-filter-option">
+            <input type="checkbox" checked onchange="updateCount()" />
+            Materiales Comerciales <span class="vc-filter-option__count">9</span>
+          </label>
+          <label class="vc-filter-option">
+            <input type="checkbox" checked onchange="updateCount()" />
+            Redes Sociales <span class="vc-filter-option__count">7</span>
+          </label>
+          <label class="vc-filter-option">
+            <input type="checkbox" onchange="updateCount()" />
+            Logotipo <span class="vc-filter-option__count">4</span>
+          </label>
+          <label class="vc-filter-option">
+            <input type="checkbox" onchange="updateCount()" />
+            Vídeo <span class="vc-filter-option__count">4</span>
+          </label>
+        </div>
+
+        <div class="vc-filter-group">
+          <div class="vc-filter-group__label"><i class="fas fa-tag"></i> Línea de producto</div>
+          <label class="vc-filter-option">
+            <input type="checkbox" checked onchange="updateCount()" />
+            VELURIA <span class="vc-filter-option__count">12</span>
+          </label>
+          <label class="vc-filter-option">
+            <input type="checkbox" checked onchange="updateCount()" />
+            REVEAL <span class="vc-filter-option__count">6</span>
+          </label>
+          <label class="vc-filter-option">
+            <input type="checkbox" onchange="updateCount()" />
+            SMARTKER <span class="vc-filter-option__count">5</span>
+          </label>
+          <label class="vc-filter-option">
+            <input type="checkbox" onchange="updateCount()" />
+            PLUS <span class="vc-filter-option__count">8</span>
+          </label>
+        </div>
+
+        <div class="vc-filter-group">
+          <div class="vc-filter-group__label"><i class="fas fa-file"></i> Tipo de archivo</div>
+          <label class="vc-filter-option">
+            <input type="checkbox" checked onchange="updateCount()" />
+            PDF <span class="vc-filter-option__count">14</span>
+          </label>
+          <label class="vc-filter-option">
+            <input type="checkbox" checked onchange="updateCount()" />
+            Imagen <span class="vc-filter-option__count">6</span>
+          </label>
+          <label class="vc-filter-option">
+            <input type="checkbox" onchange="updateCount()" />
+            Vídeo <span class="vc-filter-option__count">3</span>
+          </label>
+          <label class="vc-filter-option">
+            <input type="checkbox" onchange="updateCount()" />
+            ZIP <span class="vc-filter-option__count">1</span>
+          </label>
+        </div>
+      </aside>
+
+      <!-- ===== Contenido ===== -->
+      <div>
+        <h1 class="vc-section-title">Materiales</h1>
+
+        <div class="vc-grid">
+
+          <!-- Card 1 -->
+          <article class="vc-card">
+            <div class="vc-card__preview">
+              <img src="https://images.unsplash.com/photo-1556228720-195a672e8a03?w=480&h=360&fit=crop" alt="" loading="lazy" />
+              <span class="vc-card__filetype">PDF</span>
+              <button class="vc-card__favorite" aria-pressed="true" onclick="toggleFav(this)"><i class="fas fa-heart"></i></button>
+            </div>
+            <div class="vc-card__body">
+              <h3 class="vc-card__title">VELURIA — Díptico tratamiento ES</h3>
+              <div class="vc-card__meta">
+                <span class="vc-chip">VELURIA</span>
+                <span class="vc-chip">Materiales Comerciales</span>
+              </div>
+              <div class="vc-card__footer">
+                <span class="vc-card__size">10,5 MB</span>
+                <button class="vc-btn vc-btn--icon vc-btn--ghost" title="Descargar"><i class="fas fa-download"></i></button>
+              </div>
+            </div>
+          </article>
+
+          <!-- Card 2 -->
+          <article class="vc-card">
+            <div class="vc-card__preview">
+              <img src="https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=480&h=360&fit=crop" alt="" loading="lazy" />
+              <span class="vc-card__filetype">JPG</span>
+              <button class="vc-card__favorite" aria-pressed="false" onclick="toggleFav(this)"><i class="fas fa-heart"></i></button>
+            </div>
+            <div class="vc-card__body">
+              <h3 class="vc-card__title">REVEAL — Pack de imágenes redes sociales</h3>
+              <div class="vc-card__meta">
+                <span class="vc-chip">REVEAL</span>
+                <span class="vc-chip">Redes Sociales</span>
+              </div>
+              <div class="vc-card__footer">
+                <span class="vc-card__size">3,2 MB</span>
+                <button class="vc-btn vc-btn--icon vc-btn--ghost" title="Descargar"><i class="fas fa-download"></i></button>
+              </div>
+            </div>
+          </article>
+
+          <!-- Card 3 -->
+          <article class="vc-card">
+            <div class="vc-card__preview" style="background:var(--brand-50);">
+              <i class="fas fa-file-archive" style="font-size:2.5rem; color:var(--brand-300);"></i>
+              <span class="vc-card__filetype">ZIP</span>
+              <button class="vc-card__favorite" aria-pressed="false" onclick="toggleFav(this)"><i class="fas fa-heart"></i></button>
+            </div>
+            <div class="vc-card__body">
+              <h3 class="vc-card__title">PLUS — Packshots completos</h3>
+              <div class="vc-card__meta">
+                <span class="vc-chip">PLUS</span>
+                <span class="vc-chip">Packshots</span>
+              </div>
+              <div class="vc-card__footer">
+                <span class="vc-card__size">182 MB</span>
+                <button class="vc-btn vc-btn--icon vc-btn--ghost" title="Descargar"><i class="fas fa-download"></i></button>
+              </div>
+            </div>
+          </article>
+
+          <!-- Card 4 -->
+          <article class="vc-card">
+            <div class="vc-card__preview">
+              <img src="https://images.unsplash.com/photo-1532938911079-1b06ac7ceec7?w=480&h=360&fit=crop" alt="" loading="lazy" />
+              <span class="vc-card__filetype">MP4</span>
+              <button class="vc-card__favorite" aria-pressed="false" onclick="toggleFav(this)"><i class="fas fa-heart"></i></button>
+            </div>
+            <div class="vc-card__body">
+              <h3 class="vc-card__title">SMARTKER — Vídeo demostración tratamiento</h3>
+              <div class="vc-card__meta">
+                <span class="vc-chip">SMARTKER</span>
+                <span class="vc-chip">Vídeo</span>
+              </div>
+              <div class="vc-card__footer">
+                <span class="vc-card__size">64 MB</span>
+                <button class="vc-btn vc-btn--icon vc-btn--ghost" title="Descargar"><i class="fas fa-download"></i></button>
+              </div>
+            </div>
+          </article>
+
+          <!-- Skeletons: progressive loading state -->
+          <article class="vc-card">
+            <div class="vc-skeleton vc-skeleton--card"></div>
+            <div class="vc-card__body">
+              <div class="vc-skeleton" style="height:14px; width:80%;"></div>
+              <div class="vc-skeleton" style="height:12px; width:50%;"></div>
+            </div>
+          </article>
+          <article class="vc-card">
+            <div class="vc-skeleton vc-skeleton--card"></div>
+            <div class="vc-card__body">
+              <div class="vc-skeleton" style="height:14px; width:70%;"></div>
+              <div class="vc-skeleton" style="height:12px; width:40%;"></div>
+            </div>
+          </article>
+
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    function updateCount() {
+      // Pure visual demo — real wiring happens when this gets connected to
+      // the actual catalog filter state (Fase 4, tarea "Aplicar el
+      // rediseño al catálogo en v2").
+      const checked = document.querySelectorAll('.vc-filter-group input:checked').length
+      document.getElementById('result-count').textContent = (checked * 3) + ' resultados'
+    }
+    function clearFilters() {
+      document.querySelectorAll('.vc-filter-group input').forEach(cb => cb.checked = false)
+      updateCount()
+    }
+    function toggleFav(btn) {
+      const pressed = btn.getAttribute('aria-pressed') === 'true'
+      btn.setAttribute('aria-pressed', String(!pressed))
+    }
+  </script>
+</body>
+</html>

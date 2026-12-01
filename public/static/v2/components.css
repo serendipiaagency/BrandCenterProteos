@@ -1,0 +1,405 @@
+/* ============================================================
+   Brand Center PBSerum — Base Components (v2)
+   Built entirely on tokens.css. Load tokens.css first.
+   Prefix "vc-" (v2 catalog) to avoid any collision with the
+   existing catalog.css / styles.css class names.
+   ============================================================ */
+
+/* ---------- Layout shell ---------- */
+.vc-shell {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 0 var(--space-6);
+}
+
+.vc-header {
+  background: var(--brand-500);
+  color: var(--color-text-on-brand);
+  padding: var(--space-4) 0;
+}
+
+.vc-header__inner {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 0 var(--space-6);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.vc-logo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--font-weight-extrabold);
+  font-size: var(--font-size-md);
+  letter-spacing: 0.02em;
+  color: var(--color-text-on-brand);
+  text-decoration: none;
+}
+
+.vc-logo__mark {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: var(--color-text-on-brand);
+  color: var(--brand-500);
+  display: grid;
+  place-items: center;
+  font-weight: var(--font-weight-extrabold);
+  font-size: var(--font-size-sm);
+}
+
+/* ---------- Search, prominent (priority #4 in the audit — doesn't exist today) ---------- */
+.vc-search {
+  position: relative;
+  flex: 1;
+  max-width: 640px;
+}
+
+.vc-search input {
+  width: 100%;
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-10);
+  border-radius: var(--radius-full);
+  border: none;
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--color-text-on-brand);
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-sm);
+  transition: background var(--duration-base) var(--ease-standard);
+}
+
+.vc-search input::placeholder {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.vc-search input:focus {
+  background: rgba(255, 255, 255, 0.22);
+  outline: none;
+}
+
+.vc-search__icon {
+  position: absolute;
+  left: var(--space-4);
+  top: 50%;
+  transform: translateY(-50%);
+  color: rgba(255, 255, 255, 0.75);
+  pointer-events: none;
+}
+
+/* ---------- Main layout: one filter panel + content ---------- */
+.vc-layout {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: var(--space-8);
+  padding: var(--space-8) 0;
+  align-items: start;
+}
+
+@media (max-width: 1024px) {
+  .vc-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Unified filter panel (priority #2 — replaces the current
+   two separate sections for Product Lines + Category) ---------- */
+.vc-filters {
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  position: sticky;
+  top: var(--space-6);
+  max-height: calc(100vh - var(--space-12));
+  overflow-y: auto;
+}
+
+.vc-filters__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-5) var(--space-5) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.vc-filters__title {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-primary);
+  margin: 0;
+}
+
+.vc-filters__count {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  background: var(--color-bg-surface-hover);
+  border-radius: var(--radius-full);
+  padding: 2px var(--space-2);
+}
+
+.vc-filters__clear {
+  font-size: var(--font-size-xs);
+  color: var(--color-link);
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-weight: var(--font-weight-semibold);
+  padding: 0;
+}
+
+/* A single scrollable group per dimension (category / line / type), all
+   visible at once in the SAME panel — no extra click to switch between
+   "Product Lines" and "Category" like today. */
+.vc-filter-group {
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.vc-filter-group:last-child {
+  border-bottom: none;
+}
+
+.vc-filter-group__label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-secondary);
+  margin-bottom: var(--space-3);
+}
+
+.vc-filter-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-primary);
+  transition: background var(--duration-fast) var(--ease-standard);
+}
+
+.vc-filter-option:hover {
+  background: var(--color-bg-surface-hover);
+}
+
+.vc-filter-option input[type="checkbox"] {
+  accent-color: var(--brand-500);
+  width: 16px;
+  height: 16px;
+}
+
+.vc-filter-option__count {
+  margin-left: auto;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+/* ---------- Asset card (priority #3 — "tarjetas con vista previa") ---------- */
+.vc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-5);
+}
+
+.vc-card {
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: transform var(--duration-base) var(--ease-emphasized),
+              box-shadow var(--duration-base) var(--ease-emphasized);
+}
+
+.vc-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-md);
+}
+
+.vc-card__preview {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  background: var(--gray-100);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.vc-card__preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.vc-card__filetype {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  background: rgba(0, 0, 0, 0.65);
+  color: var(--color-text-on-brand);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  text-transform: uppercase;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+}
+
+/* Favorite — new, doesn't exist today */
+.vc-card__favorite {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.9);
+  border: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  color: var(--gray-500);
+  transition: color var(--duration-fast) var(--ease-standard),
+              transform var(--duration-fast) var(--ease-standard);
+}
+
+.vc-card__favorite:hover {
+  transform: scale(1.08);
+}
+
+.vc-card__favorite[aria-pressed="true"] {
+  color: var(--accent-500);
+}
+
+.vc-card__body {
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: 1;
+}
+
+.vc-card__title {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: var(--line-height-tight);
+}
+
+.vc-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.vc-chip {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--brand-50);
+  color: var(--brand-600);
+}
+
+.vc-card__footer {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: var(--space-2);
+}
+
+.vc-card__size {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+/* ---------- Buttons ---------- */
+.vc-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-md);
+  font-family: var(--font-family-base);
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-sm);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-standard),
+              border-color var(--duration-fast) var(--ease-standard);
+}
+
+.vc-btn--primary {
+  background: var(--brand-500);
+  color: var(--color-text-on-brand);
+}
+
+.vc-btn--primary:hover {
+  background: var(--brand-600);
+}
+
+.vc-btn--ghost {
+  background: transparent;
+  border-color: var(--color-border-strong);
+  color: var(--color-text-primary);
+}
+
+.vc-btn--ghost:hover {
+  background: var(--color-bg-surface-hover);
+}
+
+.vc-btn--icon {
+  padding: var(--space-2);
+  width: 36px;
+  height: 36px;
+  justify-content: center;
+}
+
+/* ---------- Skeleton loading (priority: "carga progresiva", doesn't exist today) ---------- */
+@keyframes vc-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.vc-skeleton {
+  background: linear-gradient(90deg, var(--gray-100) 25%, var(--gray-200) 37%, var(--gray-100) 63%);
+  background-size: 400% 100%;
+  animation: vc-shimmer 1.4s ease infinite;
+  border-radius: var(--radius-md);
+}
+
+.vc-skeleton--card {
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+/* ---------- Empty state ---------- */
+.vc-empty {
+  text-align: center;
+  padding: var(--space-16) var(--space-6);
+  color: var(--color-text-muted);
+}
+
+.vc-empty__icon {
+  font-size: 2.5rem;
+  color: var(--gray-300);
+  margin-bottom: var(--space-4);
+}
