@@ -5,9 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
   <title>Brand Center PBSerum — Vista previa del rediseño (v2)</title>
+  <link rel="icon" href="brand/pbserum-favicon-32.png" sizes="32x32" />
+  <link rel="icon" href="brand/pbserum-favicon-192.png" sizes="192x192" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link href="tokens.css" rel="stylesheet" />
   <link href="components.css" rel="stylesheet" />
   <style>
@@ -70,13 +72,14 @@
       <symbol id="icon-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></symbol>
       <symbol id="icon-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><line x1="10" y1="12" x2="14" y2="12"/></symbol>
       <symbol id="icon-chevron-left" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></symbol>
+      <symbol id="icon-chevron-down" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></symbol>
     </defs>
   </svg>
 
   <header class="vc-header">
     <div class="vc-header__inner">
       <a href="#" class="vc-logo">
-        <span class="vc-logo__mark">PB</span>
+        <img src="brand/pbserum-favicon-192.png" alt="" class="vc-logo__mark" />
         PBSerum Brand Center
       </a>
       <button class="vc-btn vc-btn--ghost" style="background:rgba(255,255,255,.14); border-color:transparent; color:#fff; margin-left:auto;">
@@ -111,71 +114,89 @@
         <div class="vc-filters__body">
           <div class="vc-filters__search">
             <svg class="vc-icon vc-filters__search-icon"><use href="#icon-search"/></svg>
-            <input type="text" placeholder="Buscar materiales…" onkeyup="updateCount()" />
+            <input type="text" id="search-input" placeholder="Buscar materiales o filtros…" oninput="filterOptions()" />
           </div>
 
           <div style="padding: var(--space-3) var(--space-4) 0; display:flex; justify-content:flex-end;">
             <button class="vc-filters__clear" onclick="clearFilters()">Limpiar filtros</button>
           </div>
 
-          <div class="vc-filter-group">
-            <div class="vc-filter-group__label"><svg class="vc-icon"><use href="#icon-layers"/></svg> Categoría</div>
-            <label class="vc-filter-option">
-              <input type="checkbox" checked onchange="updateCount()" />
-              Materiales Comerciales <span class="vc-filter-option__count">9</span>
-            </label>
-            <label class="vc-filter-option">
-              <input type="checkbox" checked onchange="updateCount()" />
-              Redes Sociales <span class="vc-filter-option__count">7</span>
-            </label>
-            <label class="vc-filter-option">
-              <input type="checkbox" onchange="updateCount()" />
-              Logotipo <span class="vc-filter-option__count">4</span>
-            </label>
-            <label class="vc-filter-option">
-              <input type="checkbox" onchange="updateCount()" />
-              Vídeo <span class="vc-filter-option__count">4</span>
-            </label>
+          <div class="vc-filter-group" id="group-categoria">
+            <div class="vc-filter-group__label" role="button" tabindex="0" aria-expanded="true" onclick="toggleFilterGroup('group-categoria')" onkeydown="if(event.key==='Enter'){toggleFilterGroup('group-categoria')}">
+              <svg class="vc-icon"><use href="#icon-layers"/></svg> Categoría
+              <svg class="vc-icon vc-filter-group__toggle-icon"><use href="#icon-chevron-down"/></svg>
+            </div>
+            <div class="vc-filter-group__options">
+              <label class="vc-filter-option">
+                <input type="checkbox" checked onchange="updateCount()" />
+                Materiales Comerciales <span class="vc-filter-option__count">9</span>
+              </label>
+              <label class="vc-filter-option">
+                <input type="checkbox" checked onchange="updateCount()" />
+                Redes Sociales <span class="vc-filter-option__count">7</span>
+              </label>
+              <label class="vc-filter-option">
+                <input type="checkbox" onchange="updateCount()" />
+                Logotipo <span class="vc-filter-option__count">4</span>
+              </label>
+              <label class="vc-filter-option">
+                <input type="checkbox" onchange="updateCount()" />
+                Vídeo <span class="vc-filter-option__count">4</span>
+              </label>
+            </div>
+            <div class="vc-filter-group__no-match">Sin coincidencias en Categoría.</div>
           </div>
 
-          <div class="vc-filter-group">
-            <div class="vc-filter-group__label"><svg class="vc-icon"><use href="#icon-tag"/></svg> Línea de producto</div>
-            <label class="vc-filter-option">
-              <input type="checkbox" checked onchange="updateCount()" />
-              VELURIA <span class="vc-filter-option__count">12</span>
-            </label>
-            <label class="vc-filter-option">
-              <input type="checkbox" checked onchange="updateCount()" />
-              REVEAL <span class="vc-filter-option__count">6</span>
-            </label>
-            <label class="vc-filter-option">
-              <input type="checkbox" onchange="updateCount()" />
-              SMARTKER <span class="vc-filter-option__count">5</span>
-            </label>
-            <label class="vc-filter-option">
-              <input type="checkbox" onchange="updateCount()" />
-              PLUS <span class="vc-filter-option__count">8</span>
-            </label>
+          <div class="vc-filter-group" id="group-linea">
+            <div class="vc-filter-group__label" role="button" tabindex="0" aria-expanded="true" onclick="toggleFilterGroup('group-linea')" onkeydown="if(event.key==='Enter'){toggleFilterGroup('group-linea')}">
+              <svg class="vc-icon"><use href="#icon-tag"/></svg> Línea de producto
+              <svg class="vc-icon vc-filter-group__toggle-icon"><use href="#icon-chevron-down"/></svg>
+            </div>
+            <div class="vc-filter-group__options">
+              <label class="vc-filter-option">
+                <input type="checkbox" checked onchange="updateCount()" />
+                VELURIA <span class="vc-filter-option__count">12</span>
+              </label>
+              <label class="vc-filter-option">
+                <input type="checkbox" checked onchange="updateCount()" />
+                REVEAL <span class="vc-filter-option__count">6</span>
+              </label>
+              <label class="vc-filter-option">
+                <input type="checkbox" onchange="updateCount()" />
+                SMARTKER <span class="vc-filter-option__count">5</span>
+              </label>
+              <label class="vc-filter-option">
+                <input type="checkbox" onchange="updateCount()" />
+                PLUS <span class="vc-filter-option__count">8</span>
+              </label>
+            </div>
+            <div class="vc-filter-group__no-match">Sin coincidencias en Línea de producto.</div>
           </div>
 
-          <div class="vc-filter-group">
-            <div class="vc-filter-group__label"><svg class="vc-icon"><use href="#icon-file"/></svg> Tipo de archivo</div>
-            <label class="vc-filter-option">
-              <input type="checkbox" checked onchange="updateCount()" />
-              PDF <span class="vc-filter-option__count">14</span>
-            </label>
-            <label class="vc-filter-option">
-              <input type="checkbox" checked onchange="updateCount()" />
-              Imagen <span class="vc-filter-option__count">6</span>
-            </label>
-            <label class="vc-filter-option">
-              <input type="checkbox" onchange="updateCount()" />
-              Vídeo <span class="vc-filter-option__count">3</span>
-            </label>
-            <label class="vc-filter-option">
-              <input type="checkbox" onchange="updateCount()" />
-              ZIP <span class="vc-filter-option__count">1</span>
-            </label>
+          <div class="vc-filter-group" id="group-tipo">
+            <div class="vc-filter-group__label" role="button" tabindex="0" aria-expanded="true" onclick="toggleFilterGroup('group-tipo')" onkeydown="if(event.key==='Enter'){toggleFilterGroup('group-tipo')}">
+              <svg class="vc-icon"><use href="#icon-file"/></svg> Tipo de archivo
+              <svg class="vc-icon vc-filter-group__toggle-icon"><use href="#icon-chevron-down"/></svg>
+            </div>
+            <div class="vc-filter-group__options">
+              <label class="vc-filter-option">
+                <input type="checkbox" checked onchange="updateCount()" />
+                PDF <span class="vc-filter-option__count">14</span>
+              </label>
+              <label class="vc-filter-option">
+                <input type="checkbox" checked onchange="updateCount()" />
+                Imagen <span class="vc-filter-option__count">6</span>
+              </label>
+              <label class="vc-filter-option">
+                <input type="checkbox" onchange="updateCount()" />
+                Vídeo <span class="vc-filter-option__count">3</span>
+              </label>
+              <label class="vc-filter-option">
+                <input type="checkbox" onchange="updateCount()" />
+                ZIP <span class="vc-filter-option__count">1</span>
+              </label>
+            </div>
+            <div class="vc-filter-group__no-match">Sin coincidencias en Tipo de archivo.</div>
           </div>
         </div>
       </aside>
@@ -310,7 +331,38 @@
       document.getElementById('result-count').textContent = (checked * 3) + ' resultados'
     }
     function clearFilters() {
-      document.querySelectorAll('.vc-filter-group input').forEach(cb => cb.checked = false)
+      document.querySelectorAll('.vc-filter-group input[type="checkbox"]').forEach(cb => cb.checked = false)
+      document.getElementById('search-input').value = ''
+      filterOptions()
+    }
+    function toggleFilterGroup(groupId) {
+      const group = document.getElementById(groupId)
+      const collapsed = group.classList.toggle('is-collapsed')
+      group.querySelector('.vc-filter-group__label').setAttribute('aria-expanded', String(!collapsed))
+    }
+    // Strips accents so "linea" also finds "Línea de producto" — distributors
+    // typing fast won't always hit the right accent key.
+    function normalizeText(str) {
+      return str.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    }
+    // The search box doesn't just filter asset cards — it also finds and
+    // surfaces matching filter options inside Categoría / Línea de producto /
+    // Tipo de archivo, auto-expanding any group that has a match.
+    function filterOptions() {
+      const query = normalizeText(document.getElementById('search-input').value.trim())
+      document.querySelectorAll('.vc-filter-group').forEach(group => {
+        let anyMatch = false
+        group.querySelectorAll('.vc-filter-option').forEach(option => {
+          const match = !query || normalizeText(option.textContent).includes(query)
+          option.classList.toggle('is-hidden', !match)
+          if (match) anyMatch = true
+        })
+        group.classList.toggle('has-no-match', query.length > 0 && !anyMatch)
+        if (query && anyMatch) {
+          group.classList.remove('is-collapsed')
+          group.querySelector('.vc-filter-group__label').setAttribute('aria-expanded', 'true')
+        }
+      })
       updateCount()
     }
     function toggleFav(btn) {

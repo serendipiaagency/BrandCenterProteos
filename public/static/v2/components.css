@@ -43,12 +43,8 @@
   width: 32px;
   height: 32px;
   border-radius: var(--radius-sm);
-  background: var(--color-text-on-brand);
-  color: var(--brand-500);
-  display: grid;
-  place-items: center;
-  font-weight: var(--font-weight-extrabold);
-  font-size: var(--font-size-sm);
+  object-fit: cover;
+  flex-shrink: 0;
 }
 
 /* ---------- Main layout: one filter panel + content ----------
@@ -248,6 +244,60 @@
   letter-spacing: 0.05em;
   color: var(--color-text-secondary);
   margin-bottom: var(--space-3);
+  cursor: pointer;
+  user-select: none;
+  border-radius: var(--radius-sm);
+}
+
+.vc-filter-group__label:hover {
+  color: var(--color-text-primary);
+}
+
+/* Each group (Categoría / Línea de producto / Tipo de archivo) can be
+   collapsed independently by clicking its label — on top of the whole
+   panel's own collapse. */
+.vc-filter-group__toggle-icon {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  transition: transform var(--duration-base) var(--ease-standard);
+}
+
+.vc-filter-group.is-collapsed .vc-filter-group__toggle-icon {
+  transform: rotate(-90deg);
+}
+
+.vc-filter-group__options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vc-filter-group.is-collapsed .vc-filter-group__options {
+  display: none;
+}
+
+/* Typing in the panel's search box filters option labels within every
+   group, not just the asset grid — a group with zero matches shows this
+   instead of an empty list. */
+.vc-filter-group__no-match {
+  display: none;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  font-style: italic;
+  padding: var(--space-1) var(--space-2);
+}
+
+.vc-filter-group.has-no-match .vc-filter-group__options {
+  display: none;
+}
+
+.vc-filter-group.has-no-match .vc-filter-group__no-match {
+  display: block;
+}
+
+.vc-filter-option.is-hidden {
+  display: none;
 }
 
 .vc-filter-option {
