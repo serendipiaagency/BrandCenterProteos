@@ -13,6 +13,7 @@
 const NEW_WINDOW_DAYS = 14
 const PAGE_SIZE = 12
 const SORT_OPTIONS = [
+  { id: 'relevance', label: 'Relevancia' },
   { id: 'recent', label: 'Más recientes' },
   { id: 'oldest', label: 'Más antiguos' },
   { id: 'az', label: 'Nombre (A–Z)' },
@@ -185,14 +186,28 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;')
 }
-// Accent-insensitive highlight: precomposed Spanish characters normalise
-// 1:1, so the match index in the normalised string lines up with the original.
-function highlight(text, rawQuery) {
-  const query = normalizeText(rawQuery)
-  if (!query) return escapeHtml(text)
-  const index = normalizeText(text).indexOf(query)
-  if (index === -1) return escapeHtml(text)
-  return `${escapeHtml(text.slice(0, index))}<mark>${escapeHtml(text.slice(index, index + query.length))}</mark>${escapeHtml(text.slice(index + query.length))}`
+// Accent-insensitive highlight of every query token. Precomposed Spanish
+// characters normalise 1:1, so indexes in the normalised string line up
+// with the original; if they ever don't, fall back to plain text.
+function highlightTokens(text, tokens) {
+  const source = String(text || '')
+  const norm = normalizeText(source)
+  if (!tokens || !tokens.length || norm.length !== source.length) return escapeHtml(source)
+  const marked = new Array(source.length).fill(false)
+  tokens.forEach((token) => {
+    if (token.length < 2) return
+    for (let i = norm.indexOf(token); i !== -1; i = norm.indexOf(token, i + token.length)) {
+      for (let k = i; k < i + token.length; k++) marked[k] = true
+    }
+  })
+  let out = ''
+  let open = false
+  for (let i = 0; i < source.length; i++) {
+    if (marked[i] && !open) { out += '<mark>'; open = true }
+    if (!marked[i] && open) { out += '</mark>'; open = false }
+    out += escapeHtml(source[i])
+  }
+  return open ? `${out}</mark>` : out
 }
 function assetTitle(asset) {
   return asset.title || asset.original_filename || `Material ${asset.id}`
@@ -216,6 +231,8 @@ const EXTRA_ICONS = {
   'icon-external': '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
   'icon-sparkles': '<path d="M12 3l1.9 4.6 4.6 1.9-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/>',
   'icon-eye': '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+  'icon-clock': '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  'icon-return': '<polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/>',
 }
 function ensureIcons() {
   const defs = document.querySelector('svg defs')
@@ -231,6 +248,228 @@ function ensureIcons() {
 }
 const icon = (id, extraClass = '') => `<svg class="vc-icon ${extraClass}" aria-hidden="true"><use href="#${id}"></use></svg>`
 
+// ============================================
+// Search engine — shared by the panel search box, its autocomplete and
+// the command palette. Every word typed must match (AND), in any order,
+// accent-insensitive, against the title, the product lines, category,
+// format and labels, the file name and the description, with:
+//   - prefix matching while typing ("velu" → VELURIA),
+//   - typo tolerance (1 typo from 4 letters, 2 from 8: "reveql" → REVEAL),
+//   - ES/EN synonyms ("logo" ↔ "logotipo", "imagen" → jpg/png, "rrss" → redes),
+// and results ranked by where and how well each word matched.
+// ============================================
+const SYNONYM_GROUPS = [
+  ['video', 'videos', 'mp4', 'mov', 'clip'],
+  ['imagen', 'imagenes', 'image', 'images', 'foto', 'fotos', 'jpg', 'jpeg', 'png', 'webp'],
+  ['logo', 'logos', 'logotipo', 'logotipos', 'svg', 'eps'],
+  ['redes', 'rrss', 'social', 'sociales', 'instagram', 'post', 'posts', 'stories', 'carrusel'],
+  ['catalogo', 'catalogos', 'catalog', 'catalogue'],
+  ['diptico', 'dipticos', 'triptico', 'tripticos', 'folleto', 'folletos', 'brochure', 'leaflet', 'flyer'],
+  ['ficha', 'fichas', 'datasheet'],
+  ['presentacion', 'presentaciones', 'presentation', 'pptx', 'ppt', 'deck'],
+  ['formacion', 'training', 'guia', 'guide', 'manual'],
+  ['packshot', 'packshots', 'bodegon'],
+  ['comprimido', 'zip', 'rar', 'pack'],
+  ['es', 'esp', 'espanol', 'spanish', 'castellano'],
+  ['en', 'eng', 'ingles', 'english'],
+]
+const SYNONYMS = new Map()
+SYNONYM_GROUPS.forEach((group) => group.forEach((word) => SYNONYMS.set(word, group)))
+
+const FIELD_WEIGHTS = { title: 3, meta: 2, extra: 1 }
+
+function tokenize(text) {
+  return normalizeText(text).split(/[^a-z0-9]+/).filter(Boolean)
+}
+
+function parseQuery(raw) {
+  return tokenize(raw).slice(0, 8)
+}
+
+// Damerau-Levenshtein with an early exit once every cell exceeds `max`.
+function editDistance(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1
+  let prevPrev = null
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]
+    let rowMin = i
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      let value = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)
+      if (prevPrev && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) value = Math.min(value, prevPrev[j - 2] + 1)
+      cur[j] = value
+      if (value < rowMin) rowMin = value
+    }
+    if (rowMin > max) return max + 1
+    prevPrev = prev
+    prev = cur
+  }
+  return prev[b.length]
+}
+
+function allowedTypos(token) {
+  return token.length >= 8 ? 2 : token.length >= 4 ? 1 : 0
+}
+
+function matchWord(token, word, fuzzy) {
+  if (word === token) return 1
+  if (token.length >= 2 && word.startsWith(token)) return 0.85
+  // Mid-word matches only for longer words: "logo" must not hit "catálogo".
+  if (token.length >= 5 && word.includes(token)) return 0.55
+  if (!fuzzy) return 0
+  const typos = allowedTypos(token)
+  if (!typos) return 0
+  if (Math.abs(word.length - token.length) <= typos && editDistance(token, word, typos) <= typos) return 0.45
+  // A typo in a word that's still being typed: "velr" → "veluria".
+  if (word.length > token.length && editDistance(token, word.slice(0, token.length), 1) <= 1) return 0.35
+  return 0
+}
+
+function matchField(token, words, fuzzy = true) {
+  let best = 0
+  for (const word of words) {
+    const score = matchWord(token, word, fuzzy)
+    if (score > best) {
+      best = score
+      if (best === 1) break
+    }
+  }
+  return best
+}
+
+function buildSearchIndex() {
+  state.searchIndex = new Map()
+  state.allAssets.forEach((asset) => {
+    const lines = Array.from(assetBrandIds(asset)).map((id) => state.brandsById.get(id)?.display_name).filter(Boolean)
+    const materialType = state.materialTypesById.get(asset.material_type_id)
+    const labels = (asset.labels || []).map((l) => l.name)
+    state.searchIndex.set(asset.id, {
+      title: tokenize(assetTitle(asset)),
+      meta: tokenize([...lines, materialType?.display_name, fileTypeLabel(asset.file_type), normalizeFileType(asset.file_type), asset.language, ...labels].filter(Boolean).join(' ')),
+      extra: tokenize(`${asset.original_filename || ''} ${asset.description || ''}`),
+      titleNorm: normalizeText(assetTitle(asset)),
+    })
+  })
+}
+
+// Words people can search for, most frequent first, keeping the
+// best-looking spelling (accents, brand capitals) for suggestions.
+function buildVocabulary() {
+  const freq = new Map()
+  const surface = new Map()
+  const add = (text, weight) => {
+    String(text || '').split(/[^\p{L}\p{N}]+/u).forEach((original) => {
+      const word = normalizeText(original)
+      if (word.length < 3 || /^\d+$/.test(word)) return
+      freq.set(word, (freq.get(word) || 0) + weight)
+      if (!surface.has(word) || /[^\x00-\x7f]/.test(original)) surface.set(word, original)
+    })
+  }
+  state.allAssets.forEach((a) => add(assetTitle(a), 1))
+  state.brands.forEach((b) => add(b.display_name, 6))
+  state.materialTypes.forEach((mt) => add(mt.display_name, 6))
+  state.vocabulary = Array.from(freq.entries()).sort((a, b) => b[1] - a[1]).map(([word]) => word)
+  state.vocabularySet = new Set(state.vocabulary)
+  state.vocabSurface = surface
+}
+
+// 0 = no match. Synonyms only match exactly/by prefix (no typos on top of
+// a synonym, which would get too loose).
+function scoreAsset(asset, tokens, rawNorm) {
+  const index = state.searchIndex.get(asset.id)
+  if (!index) return 0
+  let total = 0
+  for (const token of tokens) {
+    let best = 0
+    for (const field of ['title', 'meta', 'extra']) {
+      const score = matchField(token, index[field], true) * FIELD_WEIGHTS[field]
+      if (score > best) best = score
+    }
+    const group = SYNONYMS.get(token)
+    if (group) {
+      for (const synonym of group) {
+        if (synonym === token) continue
+        for (const field of ['title', 'meta', 'extra']) {
+          const score = matchField(synonym, index[field], false) * FIELD_WEIGHTS[field] * 0.85
+          if (score > best) best = score
+        }
+      }
+    }
+    if (best === 0) return 0
+    total += best
+  }
+  if (rawNorm && index.titleNorm.startsWith(rawNorm)) total += 3
+  else if (rawNorm.length > 2 && index.titleNorm.includes(rawNorm)) total += 1.5
+  return total
+}
+
+function filterSuggestions(tokens) {
+  if (!tokens.length) return []
+  const out = []
+  const consider = (kind, id, label, count, kindLabel, iconId) => {
+    if (!count) return
+    const words = tokenize(label)
+    let score = 0
+    for (const token of tokens) score += matchField(token, words, true)
+    if (score > 0) out.push({ kind, id, label, count, kindLabel, icon: iconId, score })
+  }
+  state.brands.forEach((b) => consider('brand', b.id, b.display_name, countAssets((a) => assetBrandIds(a).has(b.id)), 'Línea', 'icon-tag'))
+  state.materialTypes.forEach((mt) => consider('mt', mt.id, mt.display_name, countAssets((a) => a.material_type_id === mt.id), 'Categoría', 'icon-layers'))
+  state.fileTypeFacets.forEach((f) => consider('ft', f.id, f.label, f.count, 'Formato', 'icon-file'))
+  return out.sort((a, b) => b.score - a.score || b.count - a.count)
+}
+
+// "¿Quizás querías decir…?" — replaces unknown words with the closest
+// known one, and only offers it if the corrected search finds something.
+function correctedQuery(tokens) {
+  if (!tokens.length || !state.vocabulary) return null
+  let changed = false
+  const corrected = tokens.map((token) => {
+    if (state.vocabularySet.has(token) || SYNONYMS.has(token) || token.length < 3) return state.vocabSurface.get(token) || token
+    let best = null
+    let bestDistance = token.length >= 5 ? 3 : 2
+    for (const word of state.vocabulary) {
+      if (Math.abs(word.length - token.length) > 2) continue
+      const distance = editDistance(token, word, 2)
+      if (distance < bestDistance) {
+        best = word
+        bestDistance = distance
+        if (distance === 1) break
+      }
+    }
+    if (!best) return token
+    changed = true
+    return state.vocabSurface.get(best) || best
+  })
+  if (!changed) return null
+  const suggestion = corrected.join(' ')
+  const suggestionTokens = parseQuery(suggestion)
+  const rawNorm = normalizeText(suggestion)
+  return state.allAssets.some((a) => scoreAsset(a, suggestionTokens, rawNorm) > 0) ? suggestion : null
+}
+
+function completionsFor(raw) {
+  if (!state.vocabulary || /\s$/.test(raw)) return []
+  const match = raw.match(/^(.*?)(\S+)$/)
+  if (!match) return []
+  const [, before, last] = match
+  const partial = normalizeText(last)
+  if (partial.length < 2) return []
+  const words = []
+  for (const word of state.vocabulary) {
+    if (word.length > partial.length && word.startsWith(partial)) words.push(word)
+    if (words.length >= 3) break
+  }
+  if (!words.length && partial.length >= 4) {
+    for (const word of state.vocabulary) {
+      if (word.length > partial.length && editDistance(partial, word.slice(0, partial.length), 1) <= 1) words.push(word)
+      if (words.length >= 2) break
+    }
+  }
+  return words.map((word) => `${before}${state.vocabSurface.get(word) || word}`)
+}
+
 // ---- State ----
 const state = {
   loaded: false,
@@ -244,7 +483,16 @@ const state = {
   filtered: [],
   visibleCount: 0,
   searchQuery: '',
+  searchTokens: [],
+  searchIndex: new Map(),
+  scores: new Map(),
+  vocabulary: null,
+  vocabularySet: new Set(),
+  vocabSurface: new Map(),
   sort: 'recent',
+  // Set once the viewer picks a sort themselves; until then a search
+  // switches to "Relevancia" and clearing it switches back.
+  sortExplicit: false,
   view: storageGet('v2_view') === 'list' ? 'list' : 'grid',
   selectedBrandIds: new Set(),
   selectedMaterialTypeIds: new Set(),
@@ -342,6 +590,7 @@ function enhanceShell() {
 
   applyViewClass()
   renderSkeletonGrid()
+  bindSearchBox()
 
   // On tablets/phones the panel sits above the results; start it closed so
   // the materials are the first thing on screen.
@@ -430,7 +679,11 @@ async function loadInitialData() {
     const match = materialTypes.find((mt) => mt.name === window.CATEGORY_FILTER || mt.display_name === window.CATEGORY_FILTER)
     if (match) state.selectedMaterialTypeIds.add(match.id)
   }
+  buildSearchIndex()
+  buildVocabulary()
   const pendingAssetId = readUrlState()
+  state.searchTokens = parseQuery(state.searchQuery)
+  if (!state.sortExplicit) state.sort = state.searchTokens.length ? 'relevance' : 'recent'
 
   state.loaded = true
   renderHero()
@@ -456,7 +709,10 @@ function readUrlState() {
   list('cat').map(Number).filter((id) => state.materialTypesById.has(id)).forEach((id) => state.selectedMaterialTypeIds.add(id))
   list('tipo').filter((id) => state.fileTypeFacets.some((f) => f.id === id)).forEach((id) => state.selectedFileTypes.add(id))
   if (params.get('q')) state.searchQuery = params.get('q').slice(0, 200)
-  if (SORT_OPTIONS.some((o) => o.id === params.get('orden'))) state.sort = params.get('orden')
+  if (SORT_OPTIONS.some((o) => o.id === params.get('orden'))) {
+    state.sort = params.get('orden')
+    state.sortExplicit = true
+  }
   if (params.get('fav') === '1') state.favoritesOnly = true
   if (params.get('nuevos') === '1') state.newOnly = true
   const assetId = Number(params.get('asset'))
@@ -469,7 +725,7 @@ function currentViewParams({ includeAsset = true } = {}) {
   if (state.selectedBrandIds.size) params.set('linea', Array.from(state.selectedBrandIds).join(','))
   if (state.selectedMaterialTypeIds.size) params.set('cat', Array.from(state.selectedMaterialTypeIds).join(','))
   if (state.selectedFileTypes.size) params.set('tipo', Array.from(state.selectedFileTypes).join(','))
-  if (state.sort !== 'recent') params.set('orden', state.sort)
+  if (state.sortExplicit && state.sort !== 'recent') params.set('orden', state.sort)
   if (state.favoritesOnly) params.set('fav', '1')
   if (state.newOnly) params.set('nuevos', '1')
   if (includeAsset && state.openAssetId) params.set('asset', String(state.openAssetId))
@@ -580,14 +836,16 @@ function renderToolbarSummary() {
     return
   }
   const shown = Math.min(state.visibleCount, total)
+  const forQuery = state.searchQuery ? ` para «${escapeHtml(state.searchQuery)}»` : ''
   summary.innerHTML = shown < total
-    ? `Mostrando <strong>${shown}</strong> de <strong>${total}</strong> materiales`
-    : `<strong>${total}</strong> ${total === 1 ? 'material' : 'materiales'}`
+    ? `Mostrando <strong>${shown}</strong> de <strong>${total}</strong> materiales${forQuery}`
+    : `<strong>${total}</strong> ${total === 1 ? 'material' : 'materiales'}${forQuery}`
 }
 
 function setSort(sortId) {
   if (!SORT_OPTIONS.some((o) => o.id === sortId)) return
   state.sort = sortId
+  state.sortExplicit = true
   applyFilters({ animate: true })
 }
 
@@ -708,10 +966,23 @@ function clearFilters() {
   state.selectedFileTypes.clear()
   state.favoritesOnly = false
   state.newOnly = false
-  state.searchQuery = ''
   document.getElementById('search-input').value = ''
+  updateSearchState('')
+  closeSuggest()
   syncCheckboxes()
   filterOptionsBySearch()
+  updateHeroStats()
+  applyFilters({ animate: true })
+}
+
+// Keep the search, drop everything else ("Buscar en todo el catálogo").
+function searchEverywhere() {
+  state.selectedBrandIds.clear()
+  state.selectedMaterialTypeIds.clear()
+  state.selectedFileTypes.clear()
+  state.favoritesOnly = false
+  state.newOnly = false
+  syncCheckboxes()
   updateHeroStats()
   applyFilters({ animate: true })
 }
@@ -748,34 +1019,321 @@ function toggleFavorite(assetId) {
   if (state.favoritesOnly && isFav) applyFilters({ animate: true })
 }
 
-// ---- Search in the panel: filters the grid AND surfaces matching filter options ----
+// ---- Search in the panel: filters the grid, surfaces matching filter
+// options, and drives the autocomplete dropdown ----
 let searchDebounce = null
-function onSearchInput() {
-  state.searchQuery = document.getElementById('search-input').value.trim()
-  filterOptionsBySearch()
-  clearTimeout(searchDebounce)
-  searchDebounce = setTimeout(() => applyFilters(), 120)
+
+function updateSearchState(raw) {
+  state.searchQuery = raw.trim()
+  state.searchTokens = parseQuery(state.searchQuery)
+  if (!state.sortExplicit) {
+    state.sort = state.searchTokens.length ? 'relevance' : 'recent'
+    const select = document.getElementById('sort-select')
+    if (select) select.value = state.sort
+  }
 }
 
+function onSearchInput() {
+  const input = document.getElementById('search-input')
+  updateSearchState(input.value)
+  filterOptionsBySearch()
+  clearTimeout(searchDebounce)
+  searchDebounce = setTimeout(() => {
+    applyFilters()
+    if (document.activeElement === input) {
+      if (isSuggestOpen()) renderSuggest()
+      else openSuggest()
+    }
+  }, 120)
+}
+
+function setSearchQuery(text, { commit = false, keepOpen = false } = {}) {
+  clearTimeout(searchDebounce)
+  const input = document.getElementById('search-input')
+  input.value = text
+  updateSearchState(text)
+  filterOptionsBySearch()
+  applyFilters()
+  if (commit) {
+    saveRecentSearch(text)
+    closeSuggest()
+  } else if (keepOpen) {
+    input.focus()
+    input.setSelectionRange(input.value.length, input.value.length)
+    if (isSuggestOpen()) renderSuggest()
+    else openSuggest()
+  } else {
+    closeSuggest()
+  }
+}
+
+function commitSearch() {
+  setSearchQuery(document.getElementById('search-input').value, { commit: true })
+  const toolbar = document.getElementById('toolbar')
+  if (toolbar && state.filtered.length) {
+    const top = toolbar.getBoundingClientRect().top
+    if (top < 0 || top > window.innerHeight * 0.6) toolbar.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'start' })
+  }
+}
+
+// An option stays visible if any typed word matches it, so "veluria
+// redes" keeps VELURIA under Línea and Redes Sociales under Categoría.
 function filterOptionsBySearch() {
-  const query = normalizeText(state.searchQuery)
+  const tokens = state.searchTokens
   document.querySelectorAll('.vc-filter-group').forEach((group) => {
     let anyMatch = false
     group.querySelectorAll('.vc-filter-option').forEach((option) => {
-      const match = !query || normalizeText(option.textContent).includes(query)
+      const words = tokenize(option.textContent)
+      const match = !tokens.length || tokens.some((token) => matchField(token, words, token.length >= 4) > 0)
       option.classList.toggle('is-hidden', !match)
       if (match) anyMatch = true
     })
-    group.classList.toggle('has-no-match', query.length > 0 && !anyMatch)
-    if (query && anyMatch) setGroupExpanded(group.id, true)
+    group.classList.toggle('has-no-match', tokens.length > 0 && !anyMatch)
+    if (tokens.length && anyMatch) setGroupExpanded(group.id, true)
   })
+}
+
+// ============================================
+// Search box autocomplete — recent searches, word completions (Tab),
+// matching materials (opens quick look), matching filters, and a
+// "see all results" row. Rendered in a fixed layer so the filter panel's
+// overflow doesn't clip it.
+// ============================================
+let suggestItems = []
+let suggestIndex = -1
+let suggestBlurTimer = null
+
+function suggestBox() {
+  return document.getElementById('search-suggest')
+}
+
+function isSuggestOpen() {
+  const box = suggestBox()
+  return !!box && !box.hidden
+}
+
+function positionSuggest() {
+  const box = suggestBox()
+  if (!box || box.hidden) return
+  const rect = document.getElementById('search-input').getBoundingClientRect()
+  const width = Math.min(Math.max(rect.width, 400), window.innerWidth - 16)
+  box.style.width = `${width}px`
+  box.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))}px`
+  box.style.top = `${rect.bottom + 6}px`
+  box.style.maxHeight = `${Math.max(220, window.innerHeight - rect.bottom - 24)}px`
+}
+
+function openSuggest() {
+  const box = suggestBox()
+  if (!box || !state.loaded) return
+  box.hidden = false
+  document.getElementById('search-input').setAttribute('aria-expanded', 'true')
+  renderSuggest()
+}
+
+function closeSuggest() {
+  const box = suggestBox()
+  if (!box) return
+  box.hidden = true
+  suggestIndex = -1
+  const input = document.getElementById('search-input')
+  input.setAttribute('aria-expanded', 'false')
+  input.removeAttribute('aria-activedescendant')
+}
+
+function recentSearches() {
+  return readJson('v2_recent_searches', []).filter((term) => typeof term === 'string').slice(0, 6)
+}
+
+function saveRecentSearch(term) {
+  const clean = String(term || '').trim()
+  if (clean.length < 2) return
+  const list = [clean, ...recentSearches().filter((t) => normalizeText(t) !== normalizeText(clean))].slice(0, 6)
+  storageSet('v2_recent_searches', JSON.stringify(list))
+}
+
+function removeRecentSearch(term) {
+  storageSet('v2_recent_searches', JSON.stringify(recentSearches().filter((t) => t !== term)))
+  renderSuggest()
+}
+
+function buildSuggestItems(raw) {
+  const query = raw.trim()
+  const items = []
+
+  if (!query) {
+    recentSearches().forEach((term) => items.push({
+      group: 'Búsquedas recientes', icon: 'icon-clock', label: term, removable: true,
+      run: () => setSearchQuery(term, { commit: true }),
+    }))
+    state.materialTypes
+      .map((mt) => ({ mt, count: countAssets((a) => a.material_type_id === mt.id) }))
+      .filter((r) => r.count > 0)
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 4)
+      .forEach(({ mt, count }) => items.push({
+        group: 'Explora por categoría', icon: 'icon-layers', label: mt.display_name, hint: `${count} materiales`,
+        run: () => { closeSuggest(); setOnlyFilter('mt', mt.id) },
+      }))
+    return items
+  }
+
+  const tokens = state.searchTokens
+  completionsFor(raw).forEach((text) => {
+    const typed = raw.length
+    const extendsTyped = normalizeText(text).startsWith(normalizeText(raw))
+    items.push({
+      group: 'Sugerencias', icon: 'icon-search', label: text, completion: true,
+      labelHtml: extendsTyped ? `${escapeHtml(text.slice(0, typed))}<strong>${escapeHtml(text.slice(typed))}</strong>` : `<strong>${escapeHtml(text)}</strong>`,
+      run: () => setSearchQuery(`${text} `, { keepOpen: true }),
+    })
+  })
+
+  state.filtered.slice(0, 5).forEach((asset) => {
+    const brand = state.brandsById.get(asset.brand_id)
+    items.push({
+      group: 'Materiales', thumb: previewSourceFor(asset), icon: isArchiveType(asset.file_type) ? 'icon-archive' : 'icon-file',
+      label: assetTitle(asset), labelHtml: highlightTokens(assetTitle(asset), tokens),
+      hint: [fileTypeLabel(asset.file_type), brand && brand.display_name, formatFileSize(asset.file_size)].filter(Boolean).join(' · '),
+      run: () => { saveRecentSearch(query); closeSuggest(); openQuickLook(asset.id) },
+    })
+  })
+
+  filterSuggestions(tokens).slice(0, 3).forEach((f) => items.push({
+    group: 'Filtrar por', icon: f.icon, label: f.label,
+    labelHtml: `${escapeHtml(f.kindLabel)}: <strong>${highlightTokens(f.label, tokens)}</strong>`,
+    hint: `${f.count} materiales`,
+    run: () => {
+      document.getElementById('search-input').value = ''
+      updateSearchState('')
+      filterOptionsBySearch()
+      closeSuggest()
+      setOnlyFilter(f.kind, f.id)
+    },
+  }))
+
+  const total = state.filtered.length
+  items.push({
+    footer: true, icon: 'icon-return',
+    label: total ? `Ver ${total === 1 ? 'el resultado' : `los ${total} resultados`} de «${query}»` : `Sin resultados para «${query}»`,
+    run: () => commitSearch(),
+  })
+  return items
+}
+
+function renderSuggest() {
+  const box = suggestBox()
+  if (!box || box.hidden) return
+  suggestItems = buildSuggestItems(document.getElementById('search-input').value)
+  suggestIndex = -1
+  if (!suggestItems.length) {
+    closeSuggest()
+    return
+  }
+  let lastGroup = null
+  box.innerHTML = suggestItems.map((item, i) => {
+    const header = item.group && item.group !== lastGroup ? `<div class="vc-suggest__group">${escapeHtml(item.group)}</div>` : ''
+    lastGroup = item.group || lastGroup
+    return `${header}
+      <div class="vc-suggest__item${item.footer ? ' vc-suggest__item--footer' : ''}" id="suggest-item-${i}" role="option" aria-selected="false"
+           onmousedown="event.preventDefault()" onclick="runSuggestItem(${i})" onmousemove="setSuggestIndex(${i})">
+        <span class="vc-suggest__icon">${item.thumb ? `<img src="${escapeHtml(item.thumb)}" alt="" loading="lazy" />` : icon(item.icon)}</span>
+        <span class="vc-suggest__text">
+          <span class="vc-suggest__label">${item.labelHtml || escapeHtml(item.label)}</span>
+          ${item.hint ? `<span class="vc-suggest__hint">${escapeHtml(item.hint)}</span>` : ''}
+        </span>
+        ${item.completion && i === suggestItems.findIndex((x) => x.completion) ? '<kbd class="vc-suggest__kbd">Tab</kbd>' : ''}
+        ${item.removable ? `<button type="button" class="vc-suggest__remove" title="Quitar de recientes" aria-label="Quitar de recientes"
+            onmousedown="event.preventDefault(); event.stopPropagation(); removeRecentSearch(${escapeHtml(JSON.stringify(item.label))})"
+            onclick="event.stopPropagation()">${icon('icon-close')}</button>` : ''}
+      </div>`
+  }).join('')
+  positionSuggest()
+}
+
+function setSuggestIndex(i) {
+  if (i === suggestIndex) return
+  document.getElementById(`suggest-item-${suggestIndex}`)?.setAttribute('aria-selected', 'false')
+  suggestIndex = i
+  const el = document.getElementById(`suggest-item-${i}`)
+  if (el) {
+    el.setAttribute('aria-selected', 'true')
+    el.scrollIntoView({ block: 'nearest' })
+    document.getElementById('search-input').setAttribute('aria-activedescendant', el.id)
+  }
+}
+
+function runSuggestItem(i) {
+  const item = suggestItems[i]
+  if (item) item.run()
+}
+
+function onSearchKeydown(event) {
+  const open = isSuggestOpen()
+  if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    if (!open) openSuggest()
+    else if (suggestItems.length) setSuggestIndex((suggestIndex + 1) % suggestItems.length)
+  } else if (event.key === 'ArrowUp') {
+    if (!open) return
+    event.preventDefault()
+    if (suggestItems.length) setSuggestIndex(suggestIndex <= 0 ? suggestItems.length - 1 : suggestIndex - 1)
+  } else if (event.key === 'Enter') {
+    event.preventDefault()
+    if (open && suggestIndex >= 0) runSuggestItem(suggestIndex)
+    else commitSearch()
+  } else if (event.key === 'Tab' && !event.shiftKey && open) {
+    const completion = suggestItems.find((item) => item.completion)
+    if (completion) {
+      event.preventDefault()
+      completion.run()
+    }
+  } else if (event.key === 'Escape') {
+    if (open) {
+      event.preventDefault()
+      closeSuggest()
+    } else if (event.target.value) {
+      event.preventDefault()
+      setSearchQuery('')
+    }
+  }
+}
+
+function bindSearchBox() {
+  const input = document.getElementById('search-input')
+  if (!input) return
+  input.setAttribute('placeholder', 'Busca por nombre, línea, formato…')
+  input.setAttribute('autocomplete', 'off')
+  input.setAttribute('spellcheck', 'false')
+  input.setAttribute('role', 'combobox')
+  input.setAttribute('aria-autocomplete', 'list')
+  input.setAttribute('aria-controls', 'search-suggest')
+  input.setAttribute('aria-expanded', 'false')
+  document.body.insertAdjacentHTML('beforeend', '<div class="vc-suggest" id="search-suggest" role="listbox" aria-label="Sugerencias de búsqueda" hidden></div>')
+
+  input.addEventListener('keydown', onSearchKeydown)
+  input.addEventListener('focus', () => {
+    clearTimeout(suggestBlurTimer)
+    openSuggest()
+  })
+  input.addEventListener('blur', () => {
+    suggestBlurTimer = setTimeout(() => {
+      closeSuggest()
+      if (state.searchQuery.length >= 2 && state.filtered.length) saveRecentSearch(state.searchQuery)
+    }, 150)
+  })
+  window.addEventListener('resize', positionSuggest)
+  window.addEventListener('scroll', positionSuggest, { passive: true })
+  document.querySelector('.vc-filters__body')?.addEventListener('scroll', positionSuggest, { passive: true })
 }
 
 // ============================================
 // Core filtering + sorting (real data, client-side)
 // ============================================
 function computeFiltered() {
-  const query = normalizeText(state.searchQuery)
+  const tokens = state.searchTokens
+  const rawNorm = normalizeText(state.searchQuery)
+  state.scores = new Map()
   const filtered = state.allAssets.filter((asset) => {
     if (state.selectedBrandIds.size > 0) {
       const ids = assetBrandIds(asset)
@@ -785,21 +1343,24 @@ function computeFiltered() {
     if (state.selectedFileTypes.size > 0 && !state.selectedFileTypes.has(normalizeFileType(asset.file_type) || 'otro')) return false
     if (state.favoritesOnly && !state.favorites.has(asset.id)) return false
     if (state.newOnly && !isNewAsset(asset)) return false
-    if (query) {
-      const haystack = normalizeText(`${asset.title || ''} ${asset.original_filename || ''} ${asset.description || ''}`)
-      if (!haystack.includes(query)) return false
+    if (tokens.length) {
+      const score = scoreAsset(asset, tokens, rawNorm)
+      if (score <= 0) return false
+      state.scores.set(asset.id, score)
     }
     return true
   })
 
   const time = (a) => parseDate(a.created_at) || 0
   const sorters = {
+    relevance: (a, b) => (state.scores.get(b.id) || 0) - (state.scores.get(a.id) || 0) || time(b) - time(a),
     recent: (a, b) => time(b) - time(a),
     oldest: (a, b) => time(a) - time(b),
     az: (a, b) => assetTitle(a).localeCompare(assetTitle(b), 'es', { sensitivity: 'base' }),
     size: (a, b) => (b.file_size || 0) - (a.file_size || 0),
   }
-  state.filtered = filtered.sort(sorters[state.sort] || sorters.recent)
+  const sortId = state.sort === 'relevance' && !tokens.length ? 'recent' : state.sort
+  state.filtered = filtered.sort(sorters[sortId] || sorters.recent)
 }
 
 function applyFilters({ animate = false } = {}) {
@@ -876,14 +1437,23 @@ function renderActiveChips() {
 function renderGrid() {
   const grid = document.getElementById('asset-grid')
   if (state.filtered.length === 0) {
-    const hasFilters = activeFilterEntries().length || state.searchQuery || state.newOnly || state.favoritesOnly
+    const otherFilters = activeFilterEntries().length > 0 || state.newOnly || state.favoritesOnly
+    const hasFilters = otherFilters || state.searchQuery
+    const suggestion = state.searchQuery ? correctedQuery(state.searchTokens) : null
+    const message = state.favoritesOnly && state.favorites.size === 0
+      ? 'Aún no tienes favoritos. Pulsa el corazón de cualquier material para guardarlo aquí.'
+      : state.searchQuery
+        ? `No hay materiales para «${escapeHtml(state.searchQuery)}»${otherFilters ? ' con los filtros aplicados' : ''}.`
+        : 'No se encontraron materiales con estos filtros.'
     grid.innerHTML = `
       <div class="vc-empty" style="grid-column: 1 / -1;">
         <div class="vc-empty__icon">${icon(state.favoritesOnly ? 'icon-heart' : 'icon-search')}</div>
-        <p>${state.favoritesOnly && state.favorites.size === 0
-          ? 'Aún no tienes favoritos. Pulsa el corazón de cualquier material para guardarlo aquí.'
-          : 'No se encontraron materiales con estos filtros.'}</p>
-        ${hasFilters ? '<button class="vc-btn vc-btn--ghost" onclick="clearFilters()" style="margin-top: var(--space-3);">Limpiar filtros</button>' : ''}
+        <p>${message}</p>
+        ${suggestion ? `<p class="vc-empty__hint">¿Quizás querías decir <button type="button" class="vc-didyoumean" onclick="setSearchQuery(${escapeHtml(JSON.stringify(suggestion))}, { commit: true })">${escapeHtml(suggestion)}</button>?</p>` : ''}
+        <div class="vc-empty__actions">
+          ${state.searchQuery && otherFilters ? '<button class="vc-btn vc-btn--primary" onclick="searchEverywhere()">Buscar en todo el catálogo</button>' : ''}
+          ${hasFilters ? '<button class="vc-btn vc-btn--ghost" onclick="clearFilters()">Limpiar filtros</button>' : ''}
+        </div>
       </div>
     `
     return
@@ -922,7 +1492,7 @@ function renderCard(asset) {
         <svg class="vc-icon ${isFav ? 'vc-icon--fill' : ''}" aria-hidden="true"><use href="#icon-heart"></use></svg>
       </button>
       <div class="vc-card__body">
-        <h3 class="vc-card__title"><button type="button" class="vc-card__title-btn" onclick="openQuickLook(${asset.id})">${escapeHtml(title)}</button></h3>
+        <h3 class="vc-card__title"><button type="button" class="vc-card__title-btn" onclick="openQuickLook(${asset.id})">${highlightTokens(title, state.searchTokens)}</button></h3>
         <div class="vc-card__meta">
           ${brand ? `<span class="vc-chip">${escapeHtml(brand.display_name)}</span>` : ''}
           ${materialType ? `<span class="vc-chip">${escapeHtml(materialType.display_name)}</span>` : ''}
@@ -1161,32 +1731,32 @@ function buildPaletteItems(rawQuery) {
     ;[...state.allAssets]
       .sort((a, b) => (parseDate(b.created_at) || 0) - (parseDate(a.created_at) || 0))
       .slice(0, 6)
-      .forEach((asset) => items.push(assetPaletteItem(asset, 'Subidos recientemente', '')))
+      .forEach((asset) => items.push(assetPaletteItem(asset, 'Subidos recientemente', [])))
     return items
   }
 
-  const filterMatches = []
-  state.brands.forEach((b) => { if (normalizeText(b.display_name).includes(query)) filterMatches.push({ group: 'Líneas de producto', icon: 'icon-tag', label: b.display_name, labelHtml: highlight(b.display_name, rawQuery), hint: `${countAssets((a) => assetBrandIds(a).has(b.id))} materiales`, run: () => setOnlyFilter('brand', b.id) }) })
-  state.materialTypes.forEach((mt) => { if (normalizeText(mt.display_name).includes(query)) filterMatches.push({ group: 'Categorías', icon: 'icon-layers', label: mt.display_name, labelHtml: highlight(mt.display_name, rawQuery), hint: `${countAssets((a) => a.material_type_id === mt.id)} materiales`, run: () => setOnlyFilter('mt', mt.id) }) })
-  state.fileTypeFacets.forEach((f) => { if (normalizeText(f.label).includes(query) || f.id.includes(query)) filterMatches.push({ group: 'Formatos', icon: 'icon-file', label: f.label, labelHtml: highlight(f.label, rawQuery), hint: `${f.count} materiales`, run: () => setOnlyFilter('ft', f.id) }) })
-  items.push(...filterMatches.slice(0, 6))
+  const tokens = parseQuery(rawQuery)
+  const kindGroup = { brand: 'Líneas de producto', mt: 'Categorías', ft: 'Formatos' }
+  const kindOrder = { brand: 0, mt: 1, ft: 2 }
+  filterSuggestions(tokens)
+    .slice(0, 5)
+    .sort((a, b) => kindOrder[a.kind] - kindOrder[b.kind] || b.score - a.score)
+    .forEach((f) => items.push({
+      group: kindGroup[f.kind], icon: f.icon, label: f.label, labelHtml: highlightTokens(f.label, tokens),
+      hint: `${f.count} materiales`, run: () => setOnlyFilter(f.kind, f.id),
+    }))
 
   state.allAssets
-    .map((asset) => {
-      const title = normalizeText(assetTitle(asset))
-      const other = normalizeText(`${asset.original_filename || ''} ${asset.description || ''}`)
-      const score = title.startsWith(query) ? 3 : title.includes(query) ? 2 : other.includes(query) ? 1 : 0
-      return { asset, score }
-    })
+    .map((asset) => ({ asset, score: scoreAsset(asset, tokens, query) }))
     .filter((r) => r.score > 0)
     .sort((x, y) => y.score - x.score || (parseDate(y.asset.created_at) || 0) - (parseDate(x.asset.created_at) || 0))
     .slice(0, 8)
-    .forEach((r) => items.push(assetPaletteItem(r.asset, 'Materiales', rawQuery)))
+    .forEach((r) => items.push(assetPaletteItem(r.asset, 'Materiales', tokens)))
 
   return items
 }
 
-function assetPaletteItem(asset, group, rawQuery) {
+function assetPaletteItem(asset, group, tokens) {
   const brand = state.brandsById.get(asset.brand_id)
   const title = assetTitle(asset)
   return {
@@ -1194,7 +1764,7 @@ function assetPaletteItem(asset, group, rawQuery) {
     thumb: previewSourceFor(asset),
     icon: isArchiveType(asset.file_type) ? 'icon-archive' : 'icon-file',
     label: title,
-    labelHtml: highlight(title, rawQuery),
+    labelHtml: highlightTokens(title, tokens),
     hint: [fileTypeLabel(asset.file_type), brand && brand.display_name, formatFileSize(asset.file_size)].filter(Boolean).join(' · '),
     action: 'Vista rápida',
     run: () => openQuickLook(asset.id),
@@ -1208,7 +1778,14 @@ function renderPaletteResults() {
   const results = document.getElementById('palette-results')
 
   if (!paletteItems.length) {
-    results.innerHTML = `<div class="vc-palette__empty">Nada coincide con “${escapeHtml(rawQuery)}”. Prueba con el nombre de una línea, una categoría o un formato (p. ej. “pdf”).</div>`
+    const suggestion = correctedQuery(parseQuery(rawQuery))
+    results.innerHTML = `
+      <div class="vc-palette__empty">
+        Nada coincide con “${escapeHtml(rawQuery)}”.
+        ${suggestion
+          ? `¿Quizás querías decir <button type="button" class="vc-didyoumean" onclick="document.getElementById('palette-input').value = ${escapeHtml(JSON.stringify(suggestion))}; renderPaletteResults(); document.getElementById('palette-input').focus()">${escapeHtml(suggestion)}</button>?`
+          : 'Prueba con el nombre de una línea, una categoría o un formato (p. ej. “pdf”).'}
+      </div>`
     return
   }
 
