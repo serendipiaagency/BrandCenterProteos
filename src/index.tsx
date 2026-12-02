@@ -5,6 +5,7 @@ import type { FC } from 'hono/jsx'
 import { changePasswordHTML } from './change-password-html'
 import { V2CatalogPage } from './v2-catalog-template'
 import { V2LoginPage } from './v2-login-template'
+import { registerV2Features } from './v2-features'
 import { forgotPasswordHTML } from './forgot-password-html'
 import { resetPasswordHTML } from './reset-password-html'
 import * as XLSX from 'xlsx'
@@ -147,6 +148,8 @@ function requiredAccess(method: string, path: string): Access {
   if (path.startsWith('/api/files/')) return 'public' // the route checks access itself (and redirects browsers to login)
   if (path.startsWith('/api/analytics/track/')) return 'user'
   if (/^\/api\/(users|resend|mailchimp|reports|analytics)(\/|$)/.test(path)) return 'admin'
+  if (path.startsWith('/api/admin/')) return 'staff' // some routes narrow this to admin
+  if (/^\/api\/kits(\/|$)/.test(path) && method !== 'GET') return 'staff'
   if (method === 'GET') return 'user'
   if (/^\/api\/(brands|material-types|labels)(\/|$)/.test(path)) return 'admin'
   if (/^\/api\/(assets|upload)(\/|$)/.test(path)) return 'staff'
@@ -191,6 +194,9 @@ app.use('*', async (c, next) => {
 
 // Enable CORS
 app.use('/api/*', cors())
+
+// v2: favorites, kits, digest preview, catalog quality (src/v2-features.ts)
+registerV2Features(app)
 
 // Serve static files
 app.use('/static/*', serveStatic({ root: './public' }))
@@ -3972,13 +3978,15 @@ app.get('/admin', (c) => {
         {/* v2 look: tokens + a theme layer over the existing admin classes */}
         <link href="/static/v2/tokens.css?v=3" rel="stylesheet" />
         <link href="/static/v2/admin-theme.css?v=3" rel="stylesheet" />
+        <link href="/static/v2/admin-tools.css?v=1" rel="stylesheet" />
         <script src="https://cdn.tailwindcss.com"></script>
         <script src="https://cdn.jsdelivr.net/npm/axios@1.6.0/dist/axios.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
       </head>
       <body>
         <div id="app"></div>
-        <script src="/static/app.js?v=30"></script>
+        <script src="/static/app.js?v=31"></script>
+        <script src="/static/v2/admin-tools.js?v=1"></script>
       </body>
     </html>
   )

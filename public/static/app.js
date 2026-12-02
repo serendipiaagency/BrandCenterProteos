@@ -1064,6 +1064,7 @@ const toggleUserHistory = (userId) => {
 
 const navigateTo = (page) => {
   state.currentPage = page
+  window.BCAdmin?.onNavigate(page)
   
   if (page === 'users' && state.users.length === 0) {
     loadUsers()
@@ -2168,6 +2169,11 @@ const renderSidebar = () => {
         navItem('categories', 'fa-layer-group', 'Categorías'),
         navItem('labels', 'fa-bookmark', 'Etiquetas'),
       ]) : ''}
+      ${state.currentUser.role === 'admin' || state.currentUser.role === 'marketing' ? navGroup('Herramientas', [
+        navItem('quality', 'fa-clipboard-check', 'Calidad del catálogo'),
+        navItem('kits', 'fa-box-open', 'Kits'),
+        ...(isAdmin ? [navItem('digest', 'fa-envelope-open-text', 'Resumen por email')] : []),
+      ]) : ''}
       ${isAdmin ? navGroup('Personas', [
         navItem('users', 'fa-users', 'Usuarios'),
       ]) : ''}
@@ -2312,6 +2318,10 @@ const renderAssetsPage = () => {
             <button onclick="toggleBulkEditMode()" class="btn-secondary">
               <i class="fas fa-check-square"></i>
               Edición múltiple
+            </button>
+            <button onclick="BCAdmin.multi.open()" class="btn-secondary">
+              <i class="fas fa-layer-group"></i>
+              Subida múltiple
             </button>
             <button onclick="openUploadModal()" class="btn-primary">
               <i class="fas fa-upload"></i>
@@ -4835,6 +4845,11 @@ const render = () => {
       break
     case 'labels':
       pageContent = renderLabelsPage()
+      break
+    case 'quality':
+    case 'kits':
+    case 'digest':
+      pageContent = window.BCAdmin ? BCAdmin.renderPage(state.currentPage) : ''
       break
   }
   
