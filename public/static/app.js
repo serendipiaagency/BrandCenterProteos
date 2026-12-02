@@ -533,8 +533,8 @@ const handleLogin = async (e) => {
       const urlParams = new URLSearchParams(window.location.search)
       const redirectUrl = urlParams.get('redirect')
       
-      if (redirectUrl) {
-        // Redirect to the specified URL and stop execution
+      // Same-site paths only, so ?redirect= can't send an admin off-site.
+      if (redirectUrl && redirectUrl.startsWith('/') && !redirectUrl.startsWith('//')) {
         window.location.href = redirectUrl
         return // IMPORTANT: Stop here, don't continue
       } else {
@@ -2041,87 +2041,87 @@ const handleDeleteMaterialType = async (typeId) => {
 // RENDERING FUNCTIONS
 // ============================================
 
+// ---- v2 shell helpers ----
+const adEscape = (value) => String(value == null ? '' : value)
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;')
+
+const AD_ROLE_LABELS = { admin: 'Administrador', marketing: 'Marketing', distributor: 'Distribuidor', agency: 'Agencia' }
+
+const adInitials = (name) => String(name || '?')
+  .trim()
+  .split(/\s+/)
+  .slice(0, 2)
+  .map((part) => part.charAt(0).toUpperCase())
+  .join('') || '?'
+
 const renderLoginPage = () => {
   return `
-    <div class="login-page">
-      <div class="login-container">
-        <div class="login-card">
-          <div class="login-header">
-            <div class="login-logo-placeholder" style="text-align: center; margin-bottom: 1.5rem;">
-              <i class="fas fa-cube" style="font-size: 4rem; color: #0066cc;"></i>
-            </div>
-            <h1 class="login-title">BRAND CENTER</h1>
-            <p class="login-subtitle">Proteos Biotech Asset Management</p>
+    <div class="ad-login">
+      <div class="ad-login__card">
+        <div class="ad-login__brand">
+          <img src="/static/v2/brand/pbserum-favicon-192.png" alt="" />
+          <div>
+            <span class="ad-login__name">PBSerum Brand Center</span>
+            <span class="ad-login__area">Panel de administración</span>
           </div>
-          
-          <form onsubmit="handleLogin(event)">
-            <div class="form-group">
-              <label class="form-label">Email</label>
-              <input 
-                id="login-email" 
-                type="email" 
-                required
-                value="admin@proteos.com"
-                class="form-input"
-                placeholder="your@email.com"
-              />
-            </div>
-            
-            <div class="form-group">
-              <label class="form-label">Password</label>
-              <input 
-                id="login-password" 
-                type="password" 
-                required
-                value="admin123"
-                class="form-input"
-                placeholder="••••••••"
-              />
-            </div>
-            
-            <button type="submit" class="btn-login">
-              <i class="fas fa-sign-in-alt"></i>
-              Sign In
-            </button>
-            
-            <div style="text-align: center; margin-top: 1rem;">
-              <a href="#" onclick="state.showForgotPasswordModal = true; render(); return false;" style="color: #0066cc; text-decoration: none; font-size: 0.875rem;">
-                <i class="fas fa-key"></i> ¿Olvidaste tu contraseña?
-              </a>
-            </div>
-          </form>
         </div>
+
+        <h1 class="ad-login__title">Inicia sesión</h1>
+        <p class="ad-login__subtitle">Gestiona materiales, usuarios e informes del Brand Center.</p>
+
+        <form onsubmit="handleLogin(event)" class="ad-login__form">
+          <div class="form-group">
+            <label class="form-label" for="login-email">Email</label>
+            <input id="login-email" type="email" required autocomplete="username" class="form-input" placeholder="nombre@pbserum.com" />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="login-password">Contraseña</label>
+            <input id="login-password" type="password" required autocomplete="current-password" class="form-input" placeholder="Tu contraseña" />
+          </div>
+
+          <button type="submit" class="btn-login">
+            Entrar <i class="fas fa-arrow-right"></i>
+          </button>
+
+          <a href="#" class="ad-login__link" onclick="state.showForgotPasswordModal = true; render(); return false;">¿Has olvidado tu contraseña?</a>
+        </form>
       </div>
+      <p class="ad-login__foot">¿Eres distribuidor? <a href="/login">Entra al catálogo</a></p>
     </div>
   `
 }
 
 const renderHeader = () => {
+  const user = state.currentUser || {}
   return `
-    <header class="app-header">
-      <div class="header-content">
-        <div class="header-brand">
-          <div class="header-logo">
-            <i class="fas fa-cube"></i>
-            <span>BRAND CENTER</span>
+    <header class="app-header ad-header">
+      <div class="ad-header__inner">
+        <a href="#" class="ad-header__brand" onclick="navigateTo('dashboard'); return false;">
+          <img src="/static/v2/brand/pbserum-favicon-192.png" alt="" class="ad-header__mark" />
+          <span class="ad-header__text">
+            <span class="ad-header__name">PBSerum Brand Center</span>
+            <span class="ad-header__area">Panel de administración</span>
+          </span>
+        </a>
+
+        <div class="ad-header__actions">
+          <a href="/catalog-v2" target="_blank" rel="noopener" class="ad-header__link" title="Abrir el catálogo tal como lo ven los distribuidores">
+            <i class="fas fa-store"></i><span>Ver catálogo</span>
+          </a>
+          <div class="ad-user">
+            <span class="ad-user__avatar">${adEscape(adInitials(user.name))}</span>
+            <span class="ad-user__text">
+              <span class="ad-user__name">${adEscape(user.name)}</span>
+              <span class="ad-user__role">${adEscape(AD_ROLE_LABELS[user.role] || user.role)}</span>
+            </span>
           </div>
-          <div class="header-subtitle">Proteos Biotech</div>
-        </div>
-        
-        <div class="header-user">
-          <div class="user-info">
-            <div class="user-avatar">
-              <i class="fas fa-user"></i>
-            </div>
-            <div class="user-details">
-              <span class="user-name">${state.currentUser.name}</span>
-              <span class="user-role">${state.currentUser.role}</span>
-            </div>
-          </div>
-          
-          <button onclick="handleLogout()" class="btn-logout">
-            <i class="fas fa-sign-out-alt"></i>
-            Logout
+          <button onclick="handleLogout()" class="ad-icon-btn" title="Cerrar sesión" aria-label="Cerrar sesión">
+            <i class="fas fa-arrow-right-from-bracket"></i>
           </button>
         </div>
       </div>
@@ -2130,97 +2130,73 @@ const renderHeader = () => {
 }
 
 const renderSidebar = () => {
+  const isAdmin = state.currentUser.role === 'admin'
+  const navItem = (page, icon, label) => `
+    <li class="sidebar-item">
+      <a href="#" onclick="navigateTo('${page}'); return false;" class="sidebar-link ${state.currentPage === page ? 'active' : ''}" ${state.currentPage === page ? 'aria-current="page"' : ''}>
+        <i class="fas ${icon}"></i>
+        <span>${label}</span>
+      </a>
+    </li>
+  `
+  const navGroup = (title, items) => `
+    <div class="sidebar-section">
+      <h3 class="sidebar-title">${title}</h3>
+      <ul class="sidebar-menu">${items.join('')}</ul>
+    </div>
+  `
+
+  // The brand/category shortcuts filter the asset library; they live in
+  // collapsible groups so the main navigation stays short.
   return `
-    <aside class="app-sidebar">
-      <div class="sidebar-section">
-        <h3 class="sidebar-title">Navigation</h3>
-        <ul class="sidebar-menu">
-          <li class="sidebar-item">
-            <a href="#" onclick="navigateTo('dashboard'); return false;" class="sidebar-link ${state.currentPage === 'dashboard' ? 'active' : ''}">
-              <i class="fas fa-home"></i>
-              <span>Dashboard</span>
-            </a>
-          </li>
-          <li class="sidebar-item">
-            <a href="#" onclick="navigateTo('assets'); return false;" class="sidebar-link ${state.currentPage === 'assets' ? 'active' : ''}">
-              <i class="fas fa-folder-open"></i>
-              <span>Assets Library</span>
-            </a>
-          </li>
-          <li class="sidebar-item">
-            <a href="#" onclick="navigateTo('instructions'); return false;" class="sidebar-link ${state.currentPage === 'instructions' ? 'active' : ''}">
-              <i class="fas fa-book-open"></i>
-              <span>User Guide</span>
-            </a>
-          </li>
-          ${state.currentUser.role === 'admin' ? `
-            <li class="sidebar-item">
-              <a href="#" onclick="navigateTo('users'); return false;" class="sidebar-link ${state.currentPage === 'users' ? 'active' : ''}">
-                <i class="fas fa-users"></i>
-                <span>Users</span>
-              </a>
-            </li>
-            <li class="sidebar-item">
-              <a href="#" onclick="navigateTo('brands'); return false;" class="sidebar-link ${state.currentPage === 'brands' ? 'active' : ''}">
-                <i class="fas fa-tags"></i>
-                <span>Brands</span>
-              </a>
-            </li>
-            <li class="sidebar-item">
-              <a href="#" onclick="navigateTo('categories'); return false;" class="sidebar-link ${state.currentPage === 'categories' ? 'active' : ''}">
-                <i class="fas fa-layer-group"></i>
-                <span>Categories</span>
-              </a>
-            </li>
-            <li class="sidebar-item">
-              <a href="#" onclick="navigateTo('analytics'); return false;" class="sidebar-link ${state.currentPage === 'analytics' ? 'active' : ''}">
-                <i class="fas fa-chart-line"></i>
-                <span>Analytics</span>
-              </a>
-            </li>
-            <li class="sidebar-item">
-              <a href="#" onclick="navigateTo('reports'); return false;" class="sidebar-link ${state.currentPage === 'reports' ? 'active' : ''}">
-                <i class="fas fa-chart-pie"></i>
-                <span>Informes</span>
-              </a>
-            </li>
-            <li class="sidebar-item">
-              <a href="#" onclick="navigateTo('labels'); return false;" class="sidebar-link ${state.currentPage === 'labels' ? 'active' : ''}">
-                <i class="fas fa-tags"></i>
-                <span>Etiquetas</span>
-              </a>
-            </li>
-          ` : ''}
-        </ul>
-      </div>
-      
-      <div class="sidebar-section">
-        <h3 class="sidebar-title">Brands</h3>
+    <aside class="app-sidebar ad-sidebar">
+      ${navGroup('General', [
+        navItem('dashboard', 'fa-house', 'Inicio'),
+        navItem('assets', 'fa-folder-open', 'Biblioteca de materiales'),
+      ])}
+      ${isAdmin ? navGroup('Contenido', [
+        navItem('brands', 'fa-tags', 'Marcas y líneas'),
+        navItem('categories', 'fa-layer-group', 'Categorías'),
+        navItem('labels', 'fa-bookmark', 'Etiquetas'),
+      ]) : ''}
+      ${isAdmin ? navGroup('Personas', [
+        navItem('users', 'fa-users', 'Usuarios'),
+      ]) : ''}
+      ${isAdmin ? navGroup('Datos', [
+        navItem('analytics', 'fa-chart-line', 'Actividad'),
+        navItem('reports', 'fa-chart-pie', 'Informes'),
+      ]) : ''}
+      ${navGroup('Ayuda', [
+        navItem('instructions', 'fa-book-open', 'Guía de uso'),
+      ])}
+
+      <details class="ad-sidebar__filters" ${state.selectedBrand ? 'open' : ''}>
+        <summary>Filtrar biblioteca por marca</summary>
         <ul class="sidebar-menu">
           ${state.brands.map(brand => `
             <li class="sidebar-item">
-              <a href="#" onclick='selectBrand(${JSON.stringify(brand).replace(/"/g, '&quot;')}); return false;' class="sidebar-link ${state.selectedBrand?.id === brand.id ? 'active' : ''}">
-                <span class="brand-badge" style="background-color: ${brand.color}"></span>
-                <span>${brand.display_name}</span>
+              <a href="#" onclick='navigateTo("assets"); selectBrand(${JSON.stringify(brand).replace(/'/g, '&#39;').replace(/"/g, '&quot;')}); return false;' class="sidebar-link ${state.selectedBrand?.id === brand.id ? 'active' : ''}">
+                <span class="brand-badge" style="background-color: ${adEscape(brand.color)}"></span>
+                <span>${adEscape(brand.display_name)}</span>
               </a>
             </li>
           `).join('')}
         </ul>
-      </div>
-      
-      <div class="sidebar-section">
-        <h3 class="sidebar-title">Categories</h3>
+      </details>
+
+      <details class="ad-sidebar__filters" ${state.selectedMaterialType ? 'open' : ''}>
+        <summary>Filtrar biblioteca por categoría</summary>
         <ul class="sidebar-menu">
-          ${state.materialTypes.slice(0, 8).map(type => `
+          ${state.materialTypes.map(type => `
             <li class="sidebar-item">
-              <a href="#" onclick='selectMaterialType(${JSON.stringify(type).replace(/"/g, '&quot;')}); return false;' class="sidebar-link ${state.selectedMaterialType?.id === type.id ? 'active' : ''}">
-                <i class="fas ${type.icon}"></i>
-                <span>${type.display_name}</span>
+              <a href="#" onclick='navigateTo("assets"); selectMaterialType(${JSON.stringify(type).replace(/'/g, '&#39;').replace(/"/g, '&quot;')}); return false;' class="sidebar-link ${state.selectedMaterialType?.id === type.id ? 'active' : ''}">
+                <i class="fas ${adEscape(type.icon)}"></i>
+                <span>${adEscape(type.display_name)}</span>
               </a>
             </li>
           `).join('')}
         </ul>
-      </div>
+      </details>
     </aside>
   `
 }

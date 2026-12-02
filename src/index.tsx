@@ -4,6 +4,7 @@ import { serveStatic } from 'hono/cloudflare-workers'
 import type { FC } from 'hono/jsx'
 import { changePasswordHTML } from './change-password-html'
 import { V2CatalogPage } from './v2-catalog-template'
+import { V2LoginPage } from './v2-login-template'
 import { forgotPasswordHTML } from './forgot-password-html'
 import { resetPasswordHTML } from './reset-password-html'
 import * as XLSX from 'xlsx'
@@ -3852,20 +3853,24 @@ app.get('/admin', (c) => {
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <meta name="robots" content="noindex, nofollow" />
-        <title>BRAND CENTER - Admin Panel</title>
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+        <title>Panel de administración · Brand Center PBSerum</title>
+        <link rel="icon" href="/static/v2/brand/pbserum-favicon-32.png" sizes="32x32" />
+        <link rel="icon" href="/static/v2/brand/pbserum-favicon-192.png" sizes="192x192" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+        <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
         <link href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css" rel="stylesheet" />
         <link href="/static/styles.css?v=4" rel="stylesheet" />
+        {/* v2 look: tokens + a theme layer over the existing admin classes */}
+        <link href="/static/v2/tokens.css?v=2" rel="stylesheet" />
+        <link href="/static/v2/admin-theme.css?v=1" rel="stylesheet" />
         <script src="https://cdn.tailwindcss.com"></script>
         <script src="https://cdn.jsdelivr.net/npm/axios@1.6.0/dist/axios.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
       </head>
       <body>
         <div id="app"></div>
-        <script src="/static/app.js?v=27"></script>
+        <script src="/static/app.js?v=28"></script>
       </body>
     </html>
   )
@@ -4071,8 +4076,13 @@ app.post('/api/public/verify-token', async (c) => {
 // Public Catalog Routes (Protected)
 // ============================================
 
-// Login page
+// Login page — v2 redesign (src/v2-login-template.tsx). The previous page
+// is kept below at /login-v1 for comparison while v2 is being reviewed.
 app.get('/login', (c) => {
+  return c.html(<V2LoginPage />)
+})
+
+app.get('/login-v1', (c) => {
   return c.html(
     <html lang="en">
       <head>
