@@ -1755,6 +1755,16 @@ kbd {
   color: var(--color-text-secondary) !important;
 }
 
+.vc-chip--category {
+  gap: 4px;
+}
+
+.vc-chip--category .vc-icon,
+.vc-chip--link .vc-icon {
+  width: 0.95em;
+  height: 0.95em;
+}
+
 .vc-chip--link {
   border: none;
   font-family: var(--font-family-base);

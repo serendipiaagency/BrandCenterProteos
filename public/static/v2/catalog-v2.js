@@ -659,6 +659,30 @@ function highlightTokens(text, tokens) {
 function assetTitle(asset) {
   return asset.title || asset.original_filename || `Material ${asset.id}`
 }
+// Category icon + colour, keyed by material_types.name (the stable internal
+// id, e.g. "sales_materials") so renaming a category or switching language
+// keeps its icon. Unknown categories get a neutral one.
+const CATEGORY_STYLES = {
+  brand_books: { icon: 'icon-c-book', color: '#002245' },
+  logo: { icon: 'icon-c-logo', color: '#db2777' },
+  typography: { icon: 'icon-c-type', color: '#475569' },
+  packshots: { icon: 'icon-c-bottle', color: '#0891b2' },
+  images: { icon: 'icon-k-image', color: '#7c3aed' },
+  video: { icon: 'icon-k-video', color: '#2563eb' },
+  slide_kits: { icon: 'icon-k-slides', color: '#ea580c' },
+  sales_materials: { icon: 'icon-c-briefcase', color: '#0071f2' },
+  marketing: { icon: 'icon-c-megaphone', color: '#d97706' },
+  training: { icon: 'icon-c-cap', color: '#15803d' },
+  medical: { icon: 'icon-c-flask', color: '#0f766e' },
+  events: { icon: 'icon-c-calendar', color: '#9333ea' },
+  social: { icon: 'icon-c-share', color: '#e11d48' },
+  press: { icon: 'icon-c-news', color: '#64748b' },
+  graphics: { icon: 'icon-c-shapes', color: '#c026d3' },
+}
+function categoryStyle(mt) {
+  return (mt && CATEGORY_STYLES[String(mt.name || '').toLowerCase()]) || { icon: 'icon-layers', color: '#3a5c7d' }
+}
+
 // Category name in the interface language (display_name is the English one).
 function mtName(mt, lang = state.lang) {
   if (!mt) return ''
@@ -690,6 +714,19 @@ const EXTRA_ICONS = {
   'icon-key': '<circle cx="7.5" cy="15.5" r="5.5"/><path d="M21 2l-9.6 9.6"/><path d="M15.5 7.5l3 3L22 7l-3-3"/>',
   'icon-logout': '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
   'icon-dashboard': '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+  // Categories
+  'icon-c-book': '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+  'icon-c-logo': '<path d="M12 2l8.66 5v10L12 22l-8.66-5V7z"/><circle cx="12" cy="12" r="3"/>',
+  'icon-c-type': '<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/>',
+  'icon-c-bottle': '<rect x="10" y="2" width="4" height="3" rx="1"/><path d="M9 5h6l1 3v12a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V8z"/><line x1="8" y1="12" x2="16" y2="12"/>',
+  'icon-c-briefcase': '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+  'icon-c-megaphone': '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>',
+  'icon-c-cap': '<path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/>',
+  'icon-c-flask': '<path d="M9 2h6"/><path d="M10 2v7L4.5 18.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V2"/><line x1="7" y1="15" x2="17" y2="15"/>',
+  'icon-c-calendar': '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+  'icon-c-share': '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',
+  'icon-c-news': '<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><line x1="10" y1="7" x2="18" y2="7"/><line x1="10" y1="11" x2="18" y2="11"/><line x1="10" y1="15" x2="15" y2="15"/>',
+  'icon-c-shapes': '<circle cx="7" cy="7" r="4"/><rect x="13" y="13" width="8" height="8" rx="1"/><path d="M17 3l4 7h-8z"/>',
   // File kinds
   'icon-k-video': '<rect x="2" y="5" width="20" height="14" rx="2"/><polygon points="10 9 15 12 10 15 10 9"/>',
   'icon-k-image': '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>',
@@ -889,16 +926,16 @@ function scoreAsset(asset, tokens, rawNorm) {
 function filterSuggestions(tokens) {
   if (!tokens.length) return []
   const out = []
-  const consider = (kind, id, label, count, iconId, extraWords = '') => {
+  const consider = (kind, id, label, count, iconId, extraWords = '', color = '') => {
     if (!count) return
     const words = tokenize(`${label} ${extraWords}`)
     let score = 0
     for (const token of tokens) score += matchField(token, words, true)
-    if (score > 0) out.push({ kind, id, label, count, icon: iconId, score })
+    if (score > 0) out.push({ kind, id, label, count, icon: iconId, color, score })
   }
   state.brands.forEach((b) => consider('brand', b.id, b.display_name, countAssets((a) => assetBrandIds(a).has(b.id)), 'icon-tag'))
-  state.materialTypes.forEach((mt) => consider('mt', mt.id, mtName(mt), countAssets((a) => a.material_type_id === mt.id), 'icon-layers', `${mtName(mt, 'es')} ${mtName(mt, 'en')}`))
-  state.fileTypeFacets.forEach((f) => consider('ft', f.id, kindName(f.id), f.count, f.icon, `${kindName(f.id, 'es')} ${kindName(f.id, 'en')} ${f.hint}`))
+  state.materialTypes.forEach((mt) => consider('mt', mt.id, mtName(mt), countAssets((a) => a.material_type_id === mt.id), categoryStyle(mt).icon, `${mtName(mt, 'es')} ${mtName(mt, 'en')}`, categoryStyle(mt).color))
+  state.fileTypeFacets.forEach((f) => consider('ft', f.id, kindName(f.id), f.count, f.icon, `${kindName(f.id, 'es')} ${kindName(f.id, 'en')} ${f.hint}`, f.color))
   state.languageFacets.forEach((f) => consider('lang', f.id, languageName(f.id), f.count, 'icon-globe', `${languageName(f.id, 'es')} ${languageName(f.id, 'en')}`))
   return out.sort((a, b) => b.score - a.score || b.count - a.count)
 }
@@ -1012,6 +1049,7 @@ const GROUP_FOR_KIND = Object.fromEntries(FILTER_GROUPS.map((g) => [g.kind, g.id
 function enhanceShell() {
   ensureIcons()
   document.documentElement.lang = state.lang
+  document.getElementById('result-count')?.remove()
 
   // Header: logo + a single actions area rebuilt by renderHeaderBar().
   const headerInner = document.querySelector('.vc-header__inner')
@@ -1688,7 +1726,7 @@ function facetOptions(options, selectedSet) {
 
 function renderFilterPanel() {
   renderGroup('options-linea', facetOptions(state.brands.map((b) => ({ id: b.id, label: b.display_name, count: countAssets((a) => assetBrandIds(a).has(b.id)) })), state.selectedBrandIds), state.selectedBrandIds, 'brand')
-  renderGroup('options-categoria', facetOptions(state.materialTypes.map((mt) => ({ id: mt.id, label: mtName(mt), count: countAssets((a) => a.material_type_id === mt.id) })), state.selectedMaterialTypeIds), state.selectedMaterialTypeIds, 'mt')
+  renderGroup('options-categoria', facetOptions(state.materialTypes.map((mt) => ({ id: mt.id, label: mtName(mt), count: countAssets((a) => a.material_type_id === mt.id), ...categoryStyle(mt) })), state.selectedMaterialTypeIds), state.selectedMaterialTypeIds, 'mt')
   renderGroup('options-tipo', facetOptions(state.fileTypeFacets.map((f) => ({ ...f, label: kindName(f.id) })), state.selectedFileTypes), state.selectedFileTypes, 'ft')
   renderGroup('options-idioma', facetOptions(state.languageFacets.map((f) => ({ id: f.id, label: languageName(f.id), count: f.count, code: languageShort(f.id) })), state.selectedLanguages), state.selectedLanguages, 'lang')
   expandGroupsWithSelection()
@@ -2007,7 +2045,7 @@ function buildSuggestItems(raw) {
       .sort((a, b) => b.count - a.count)
       .slice(0, 4)
       .forEach(({ mt, count }) => items.push({
-        group: t('exploreCategory'), icon: 'icon-layers', label: mtName(mt), hint: t('nMaterials', count),
+        group: t('exploreCategory'), icon: categoryStyle(mt).icon, iconColor: categoryStyle(mt).color, label: mtName(mt), hint: t('nMaterials', count),
         run: () => { closeSuggest(); setOnlyFilter('mt', mt.id) },
       }))
     return items
@@ -2035,7 +2073,7 @@ function buildSuggestItems(raw) {
   })
 
   filterSuggestions(tokens).slice(0, 3).forEach((f) => items.push({
-    group: t('filterBy'), icon: f.icon, label: f.label,
+    group: t('filterBy'), icon: f.icon, iconColor: f.color || undefined, label: f.label,
     labelHtml: `${escapeHtml(t(`kindLabel_${f.kind}`))}: <strong>${highlightTokens(f.label, tokens)}</strong>`,
     hint: t('nMaterials', f.count),
     run: () => {
@@ -2233,9 +2271,10 @@ function updateGroupBadges() {
   if (toggleLabel) toggleLabel.textContent = t('showFilters', total)
 }
 
+// The panel's "N resultados" pill repeated the count already shown in the
+// hero and toolbar, so it's removed rather than kept in sync.
 function renderResultCount() {
-  const el = document.getElementById('result-count')
-  if (el) el.textContent = t('results', state.filtered.length)
+  document.getElementById('result-count')?.remove()
 }
 
 function activeFilterEntries() {
@@ -2348,7 +2387,7 @@ function renderCard(asset) {
         <h3 class="vc-card__title"><button type="button" class="vc-card__title-btn" onclick="openQuickLook(${asset.id})">${highlightTokens(title, state.searchTokens)}</button></h3>
         <div class="vc-card__meta">
           ${brand ? `<span class="vc-chip">${escapeHtml(brand.display_name)}</span>` : ''}
-          ${materialType ? `<span class="vc-chip">${escapeHtml(mtName(materialType))}</span>` : ''}
+          ${materialType ? `<span class="vc-chip vc-chip--category"><span style="color:${categoryStyle(materialType).color};">${icon(categoryStyle(materialType).icon)}</span>${escapeHtml(mtName(materialType))}</span>` : ''}
         </div>
         <div class="vc-card__footer">
           <span class="vc-card__size">${formatFileSize(asset.file_size)}</span>
@@ -2519,7 +2558,7 @@ function renderQuickLook(asset) {
       <dl class="vc-ql__meta">
         <div><dt>${escapeHtml(t('metaLine'))}</dt><dd>${brandChips || '—'}</dd></div>
         <div><dt>${escapeHtml(t('metaCategory'))}</dt><dd>${materialType
-          ? `<button type="button" class="vc-chip vc-chip--link" onclick="closeQuickLook(); setOnlyFilter('mt', ${materialType.id})" title="${escapeHtml(t('seeCategory'))}">${escapeHtml(mtName(materialType))}</button>`
+          ? `<button type="button" class="vc-chip vc-chip--link" onclick="closeQuickLook(); setOnlyFilter('mt', ${materialType.id})" title="${escapeHtml(t('seeCategory'))}"><span style="color:${categoryStyle(materialType).color};">${icon(categoryStyle(materialType).icon)}</span> ${escapeHtml(mtName(materialType))}</button>`
           : '—'}</dd></div>
         <div><dt>${escapeHtml(t('metaFormat'))}</dt><dd>${escapeHtml(kindName(info.kind))}${info.ext ? ` · ${escapeHtml(extLabel(asset))}` : ''}${size ? ` · ${size}` : ''}</dd></div>
         <div><dt>${escapeHtml(t('metaLanguage'))}</dt><dd>${langCode
@@ -2605,7 +2644,7 @@ function buildPaletteItems(rawQuery) {
     .slice(0, 5)
     .sort((a, b) => kindOrder[a.kind] - kindOrder[b.kind] || b.score - a.score)
     .forEach((f) => items.push({
-      group: t(`paletteGroup_${f.kind}`), icon: f.icon, label: f.label, labelHtml: highlightTokens(f.label, tokens),
+      group: t(`paletteGroup_${f.kind}`), icon: f.icon, iconColor: f.color || undefined, label: f.label, labelHtml: highlightTokens(f.label, tokens),
       hint: t('nMaterials', f.count), run: () => setOnlyFilter(f.kind, f.id),
     }))
 
