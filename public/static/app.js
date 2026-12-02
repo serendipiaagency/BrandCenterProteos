@@ -541,7 +541,7 @@ const handleLogin = async (e) => {
         // Default: go to dashboard
         state.currentPage = 'dashboard'
         await loadInitialData()
-        showNotification('Welcome back!', 'success')
+        showNotification('Hola de nuevo', 'success')
       }
     }
   } catch (error) {
@@ -2204,15 +2204,15 @@ const renderSidebar = () => {
 const renderDashboard = () => {
   return `
     <div class="page-header">
-      <h1 class="page-title">Welcome back, ${state.currentUser.name}!</h1>
-      <p class="page-subtitle">Manage your brand assets and materials</p>
+      <h1 class="page-title">Hola, ${adEscape(String(state.currentUser.name || '').split(' ')[0])}</h1>
+      <p class="page-subtitle">Resumen del Brand Center: materiales, marcas y categorías.</p>
     </div>
     
     <div class="stats-grid">
       <div class="stat-card">
         <div class="stat-header">
           <div>
-            <div class="stat-label">Total Assets</div>
+            <div class="stat-label">Materiales</div>
             <div class="stat-value">${state.assets.length}</div>
           </div>
           <div class="stat-icon blue">
@@ -2224,7 +2224,7 @@ const renderDashboard = () => {
       <div class="stat-card">
         <div class="stat-header">
           <div>
-            <div class="stat-label">Brands</div>
+            <div class="stat-label">Marcas</div>
             <div class="stat-value">${state.brands.length}</div>
           </div>
           <div class="stat-icon purple">
@@ -2236,7 +2236,7 @@ const renderDashboard = () => {
       <div class="stat-card">
         <div class="stat-header">
           <div>
-            <div class="stat-label">Categories</div>
+            <div class="stat-label">Categorías</div>
             <div class="stat-value">${state.materialTypes.length}</div>
           </div>
           <div class="stat-icon green">
@@ -2247,7 +2247,7 @@ const renderDashboard = () => {
     </div>
     
     <div style="margin-bottom: 3rem;">
-      <h2 style="font-size: 1.75rem; font-weight: 700; margin-bottom: 1.5rem; color: var(--gray-900);">Our Brands</h2>
+      <h2 style="font-size: 1.75rem; font-weight: 700; margin-bottom: 1.5rem; color: var(--gray-900);">Marcas</h2>
       <div class="brand-grid">
         ${state.brands.map(brand => `
           <div class="brand-card" style="--brand-color: ${brand.color}" onclick="selectBrand(${JSON.stringify(brand).replace(/"/g, '&quot;')}); navigateTo('assets')">
@@ -2262,7 +2262,7 @@ const renderDashboard = () => {
     </div>
     
     <div>
-      <h2 style="font-size: 1.75rem; font-weight: 700; margin-bottom: 1.5rem; color: var(--gray-900);">Material Categories</h2>
+      <h2 style="font-size: 1.75rem; font-weight: 700; margin-bottom: 1.5rem; color: var(--gray-900);">Categorías de material</h2>
       <div class="material-grid">
         ${state.materialTypes.map(type => `
           <div class="material-card" onclick="selectMaterialType(${JSON.stringify(type).replace(/"/g, '&quot;')}); navigateTo('assets')">
@@ -2281,9 +2281,9 @@ const renderAssetsPage = () => {
   return `
     <div class="page-header">
       <div>
-        <h1 class="page-title">Assets Library</h1>
+        <h1 class="page-title">Biblioteca de materiales</h1>
         <p class="page-subtitle">
-          ${state.selectedBrand ? `Brand: ${state.selectedBrand.display_name}` : 'All brands'}
+          ${state.selectedBrand ? `Marca: ${state.selectedBrand.display_name}` : 'Todas las marcas'}
           ${state.selectedMaterialType ? ` | ${state.selectedMaterialType.display_name}` : ''}
         </p>
       </div>
@@ -2293,20 +2293,20 @@ const renderAssetsPage = () => {
           ${state.bulkEditMode ? `
             <button onclick="toggleBulkEditMode()" class="btn-secondary">
               <i class="fas fa-times"></i>
-              Cancel Bulk Edit
+              Cancelar edición múltiple
             </button>
             <button onclick="openBulkEditModal()" class="btn-primary" ${state.selectedAssets.length === 0 ? 'disabled' : ''}>
               <i class="fas fa-edit"></i>
-              Edit ${state.selectedAssets.length} Selected
+              Editar ${state.selectedAssets.length} seleccionados
             </button>
           ` : `
             <button onclick="toggleBulkEditMode()" class="btn-secondary">
               <i class="fas fa-check-square"></i>
-              Bulk Edit
+              Edición múltiple
             </button>
             <button onclick="openUploadModal()" class="btn-primary">
               <i class="fas fa-upload"></i>
-              Upload Asset
+              Subir material
             </button>
           `}
         </div>
@@ -2421,18 +2421,18 @@ const renderAssetsPage = () => {
               </div>
               
               <div class="asset-actions" style="display: grid; grid-template-columns: ${state.currentUser.role === 'admin' ? 'auto 1fr 1fr auto' : state.currentUser.role === 'marketing' ? 'auto 1fr 1fr' : 'auto 1fr'}; gap: 0.5rem; margin-top: 1rem;">
-                <button onclick="copyAssetLink(${asset.id})" class="btn-icon-only" style="background: white; border: 2px solid #e2e8f0; color: #4a5568; padding: 0.625rem; border-radius: 8px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; min-width: 40px;" title="Copy link">
+                <button onclick="copyAssetLink(${asset.id})" class="btn-icon-only" style="background: white; border: 2px solid #e2e8f0; color: #4a5568; padding: 0.625rem; border-radius: 8px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; min-width: 40px;" title="Copiar enlace">
                   <i class="fas fa-link"></i>
                 </button>
                 ${state.currentUser.role === 'admin' || state.currentUser.role === 'marketing' ? `
                   <button onclick="openAssetEditModal(${asset.id})" class="btn-secondary" style="background: white; border: 2px solid #e2e8f0; color: #002f57; padding: 0.625rem 1rem; border-radius: 8px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; gap: 0.5rem; font-weight: 600; font-size: 0.875rem;">
                     <i class="fas fa-edit"></i>
-                    Edit
+                    Editar
                   </button>
                 ` : ''}
                 <a href="${asset.file_url}" download class="btn-download" id="download-asset-${asset.id}" data-asset-id="${asset.id}" style="background: linear-gradient(135deg, #002f57 0%, #004080 100%); color: white; padding: 0.625rem 1rem; border-radius: 8px; text-decoration: none; transition: all 0.2s; display: flex; align-items: center; justify-content: center; gap: 0.5rem; font-weight: 600; font-size: 0.875rem;">
                   <i class="fas fa-download"></i>
-                  Download
+                  Descargar
                 </a>
                 ${state.currentUser.role === 'admin' ? `
                   <button onclick="handleDeleteAsset(${asset.id})" class="btn-delete" style="background: #dc2626; color: white; border: none; padding: 0.625rem; border-radius: 8px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; min-width: 40px;" title="Delete">
@@ -2466,9 +2466,9 @@ const renderInstructionsPage = () => {
       <div>
         <h1 class="page-title">
           <i class="fas fa-book-open" style="margin-right: 0.75rem; color: var(--primary-600);"></i>
-          User Guide
+          Guía de uso
         </h1>
-        <p class="page-subtitle">Quick guide for BRAND CENTER management</p>
+        <p class="page-subtitle">Cómo gestionar el Brand Center paso a paso.</p>
       </div>
     </div>
     
@@ -2702,22 +2702,22 @@ const renderUsersPage = () => {
   return `
     <div class="page-header">
       <div>
-        <h1 class="page-title">User Management</h1>
-        <p class="page-subtitle">Manage user accounts and permissions</p>
+        <h1 class="page-title">Usuarios</h1>
+        <p class="page-subtitle">Cuentas, roles y acceso por marca y región.</p>
       </div>
       
       <div class="page-actions" style="display: flex; gap: 0.75rem;">
         <button onclick="syncUsersToMailchimp()" class="btn-secondary" title="Sync all active users to Mailchimp" style="background: #FFE01B; color: #241C15;">
           <i class="fas fa-sync"></i>
-          Sync to Mailchimp
+          Sincronizar con Mailchimp
         </button>
         <button onclick="exportUsersToExcel()" class="btn-secondary" title="Export all users to Excel">
           <i class="fas fa-file-excel"></i>
-          Export to Excel
+          Exportar a Excel
         </button>
         <button onclick="openUserModal()" class="btn-primary">
           <i class="fas fa-user-plus"></i>
-          Add User
+          Nuevo usuario
         </button>
       </div>
     </div>
@@ -2821,7 +2821,7 @@ const renderUploadModal = () => {
     <div class="modal-overlay" onclick="closeUploadModal()">
       <div class="modal-content" onclick="event.stopPropagation()">
         <div class="modal-header">
-          <h3 class="modal-title">Upload Asset</h3>
+          <h3 class="modal-title">Subir material</h3>
           <button onclick="closeUploadModal()" class="modal-close">
             <i class="fas fa-times"></i>
           </button>
@@ -3439,14 +3439,14 @@ const renderBrandsPage = () => {
   return `
     <div class="page-header">
       <div>
-        <h1 class="page-title">Brands Management</h1>
-        <p class="page-subtitle">Manage brand portfolio and identities</p>
+        <h1 class="page-title">Marcas y líneas</h1>
+        <p class="page-subtitle">Líneas de producto disponibles en el catálogo.</p>
       </div>
       
       <div class="page-actions">
         <button onclick="openBrandModal()" class="btn-primary">
           <i class="fas fa-plus"></i>
-          Add Brand
+          Nueva marca
         </button>
       </div>
     </div>
@@ -3518,14 +3518,14 @@ const renderCategoriesPage = () => {
   return `
     <div class="page-header">
       <div>
-        <h1 class="page-title">Material Categories</h1>
-        <p class="page-subtitle">Manage asset classification and types</p>
+        <h1 class="page-title">Categorías</h1>
+        <p class="page-subtitle">Tipos de material con los que se clasifican los archivos.</p>
       </div>
       
       <div class="page-actions">
         <button onclick="openMaterialTypeModal()" class="btn-primary">
           <i class="fas fa-plus"></i>
-          Add Category
+          Nueva categoría
         </button>
       </div>
     </div>
@@ -4208,9 +4208,9 @@ const renderAnalyticsPage = () => {
       <div>
         <h1 class="page-title">
           <i class="fas fa-chart-line"></i>
-          Analytics Dashboard
+          Actividad
         </h1>
-        <p class="page-subtitle">Track asset views and downloads</p>
+        <p class="page-subtitle">Visualizaciones y descargas de materiales.</p>
       </div>
       
       <div class="page-actions">
