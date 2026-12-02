@@ -11,23 +11,28 @@
   "compatibility_flags": [
     "nodejs_compat"
   ],
-  // D1 Database configuration
-  // TODO: replace with the real v2 database_id once created (either by me,
-  // after Cloudflare access is reconnected, or by you via the dashboard —
-  // either way, paste the ID here before the first v2 deploy).
+  // v2's own copy of the production database (copied 2026-12-02 from
+  // brand-portal-db with read-only SELECTs; see v2_sync_log).
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "brand-portal-db-v2",
-      "database_id": "REPLACE_WITH_V2_D1_DATABASE_ID"
+      "database_id": "fadbf73f-a6bd-4173-8c9e-c08ce0c892a9"
     }
   ],
-  // R2 Storage for files
-  // TODO: replace with the real v2 bucket name once created.
   "r2_buckets": [
+    // v2's own bucket: every upload, replace and delete made in v2 lands here.
     {
       "binding": "R2",
       "bucket_name": "brand-portal-assets-v2"
+    },
+    // Production bucket (~40 GB), bound so v2 can show existing files
+    // without duplicating them. Used ONLY by GET /api/files as a read
+    // fallback when a file isn't in the v2 bucket — no code path writes
+    // or deletes through this binding.
+    {
+      "binding": "R2_PROD_READONLY",
+      "bucket_name": "brand-portal-assets"
     }
   ]
 }

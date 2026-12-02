@@ -21,6 +21,9 @@ import {
 type Bindings = {
   DB: D1Database
   R2: R2Bucket
+  // v2 only: production bucket, used ONLY by GET /api/files as a read-only
+  // fallback for files not (yet) in the v2 bucket. Never put/delete on it.
+  R2_PROD_READONLY?: R2Bucket
   RESEND_API_KEY?: string
   MAILCHIMP_API_KEY?: string
   MAILCHIMP_LIST_ID?: string
@@ -3366,8 +3369,8 @@ app.get('/api/files/:filename{.*}', async (c) => {
   
   console.log('📁 Requesting file:', filename)
   
-  const object = await c.env.R2.get(filename)
-  
+  const object = (await c.env.R2.get(filename)) ?? (c.env.R2_PROD_READONLY ? await c.env.R2_PROD_READONLY.get(filename) : null)
+
   if (!object) {
     console.log('❌ File not found in R2:', filename)
     return c.notFound()
