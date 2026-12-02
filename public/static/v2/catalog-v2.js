@@ -162,13 +162,84 @@ function recordView(assetId) {
 function normalizeFileType(fileType) {
   return (fileType || '').toLowerCase()
 }
-function fileTypeLabel(fileType) {
-  const ft = normalizeFileType(fileType)
-  if (!ft) return '—'
-  if (ft.includes('pdf')) return 'PDF'
-  if (ft.includes('zip') || ft.includes('rar') || ft.includes('7z')) return 'ZIP'
-  return ft.replace(/^(image|video|application)\//, '').toUpperCase()
+// ---- File kinds: what a file IS for the person downloading it, not its
+// MIME type. Stored types are raw MIME strings ("application/vnd.
+// openxmlformats-officedocument.presentationml.presentation"), sometimes
+// empty (.psb), and the same format can arrive under two MIME types (zip),
+// so the kind comes from the file's extension first, MIME second. ----
+const FILE_KINDS = [
+  { id: 'video', label: 'Vídeo', short: 'VÍDEO', icon: 'icon-k-video', color: '#2563eb', exts: ['mp4', 'mov', 'm4v', 'webm', 'avi', 'mkv', 'wmv'] },
+  { id: 'imagen', label: 'Imagen', short: 'IMAGEN', icon: 'icon-k-image', color: '#7c3aed', exts: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'tif', 'tiff', 'bmp'] },
+  { id: 'pdf', label: 'PDF', short: 'PDF', icon: 'icon-k-pdf', color: '#dc2626', exts: ['pdf'] },
+  { id: 'presentacion', label: 'Presentación', short: 'PRESENT.', icon: 'icon-k-slides', color: '#ea580c', exts: ['ppt', 'pptx', 'pps', 'ppsx', 'key', 'odp'] },
+  { id: 'documento', label: 'Documento de texto', short: 'DOC', icon: 'icon-k-doc', color: '#0369a1', exts: ['doc', 'docx', 'odt', 'rtf', 'txt', 'pages'] },
+  { id: 'hoja', label: 'Hoja de cálculo', short: 'HOJA', icon: 'icon-k-sheet', color: '#15803d', exts: ['xls', 'xlsx', 'csv', 'ods', 'numbers'] },
+  { id: 'diseno', label: 'Archivo de diseño', short: 'DISEÑO', icon: 'icon-k-design', color: '#db2777', exts: ['ai', 'eps', 'psd', 'psb', 'indd', 'idml', 'svg', 'cdr', 'sketch', 'fig'] },
+  { id: 'comprimido', label: 'Comprimido (ZIP)', short: 'ZIP', icon: 'icon-archive', color: '#b45309', exts: ['zip', 'rar', '7z', 'tar', 'gz'] },
+  { id: 'audio', label: 'Audio', short: 'AUDIO', icon: 'icon-k-audio', color: '#0f766e', exts: ['mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac'] },
+  { id: 'otro', label: 'Otros formatos', short: 'ARCHIVO', icon: 'icon-file', color: '#64748b', exts: [] },
+]
+const FILE_KIND_BY_ID = new Map(FILE_KINDS.map((k) => [k.id, k]))
+const EXT_TO_KIND = new Map()
+FILE_KINDS.forEach((k) => k.exts.forEach((ext) => EXT_TO_KIND.set(ext, k.id)))
+const MIME_TO_EXT = {
+  'application/pdf': 'pdf',
+  'application/postscript': 'ai',
+  'application/illustrator': 'ai',
+  'application/zip': 'zip',
+  'application/x-zip-compressed': 'zip',
+  'application/x-rar-compressed': 'rar',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+  'application/vnd.ms-powerpoint': 'ppt',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'application/vnd.ms-excel': 'xls',
+  'image/jpeg': 'jpg',
+  'image/svg+xml': 'svg',
+  'image/vnd.adobe.photoshop': 'psd',
+  'video/quicktime': 'mov',
+  'audio/mpeg': 'mp3',
+  'text/csv': 'csv',
 }
+
+const fileInfoCache = new Map()
+function fileInfo(asset) {
+  const cacheKey = `${asset.file_type}|${asset.original_filename}`
+  if (fileInfoCache.has(cacheKey)) return fileInfoCache.get(cacheKey)
+  const mime = normalizeFileType(asset.file_type)
+  const nameExt = (String(asset.original_filename || asset.filename || '').match(/\.([a-z0-9]{1,5})$/i) || [])[1]
+  let ext = nameExt ? nameExt.toLowerCase() : MIME_TO_EXT[mime] || (mime.includes('/') ? mime.split('/')[1] : mime)
+  if (!ext || ext.length > 5) ext = ''
+  let kind = EXT_TO_KIND.get(ext)
+  if (!kind) {
+    kind = mime.startsWith('video/') ? 'video'
+      : mime.startsWith('image/') ? 'imagen'
+        : mime.startsWith('audio/') ? 'audio'
+          : mime.includes('pdf') ? 'pdf'
+            : /presentation|powerpoint/.test(mime) ? 'presentacion'
+              : /spreadsheet|excel|csv/.test(mime) ? 'hoja'
+                : /word|^text\//.test(mime) ? 'documento'
+                  : /zip|compressed|rar|7z/.test(mime) ? 'comprimido'
+                    : /postscript|illustrator|photoshop/.test(mime) ? 'diseno'
+                      : 'otro'
+  }
+  const def = FILE_KIND_BY_ID.get(kind)
+  const info = { ext, extLabel: ext ? ext.toUpperCase() : def.short, kind, kindLabel: def.label, icon: def.icon, color: def.color }
+  fileInfoCache.set(cacheKey, info)
+  return info
+}
+
+// Placeholder for materials with no preview: the kind's icon in its colour.
+function kindPlaceholder(asset, size = '2.5rem') {
+  const info = fileInfo(asset)
+  return `<svg class="vc-icon" style="width:${size};height:${size};color:${info.color};" aria-hidden="true"><use href="#${info.icon}"></use></svg>`
+}
+
+function kindTint(asset) {
+  return `background: color-mix(in srgb, ${fileInfo(asset).color} 9%, var(--gray-0));`
+}
+
 function isImageType(fileType) {
   const ft = normalizeFileType(fileType)
   return ft.includes('image') || /jpg|jpeg|png|webp|gif|svg/.test(ft)
@@ -176,10 +247,6 @@ function isImageType(fileType) {
 function isVideoType(fileType) {
   const ft = normalizeFileType(fileType)
   return ft.includes('video') || /mp4|mov|avi|webm/.test(ft)
-}
-function isArchiveType(fileType) {
-  const ft = normalizeFileType(fileType)
-  return ft.includes('zip') || ft.includes('rar') || ft.includes('7z')
 }
 function formatFileSize(bytes) {
   if (!bytes || bytes <= 0) return ''
@@ -268,6 +335,15 @@ const EXTRA_ICONS = {
   'icon-eye': '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
   'icon-clock': '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
   'icon-return': '<polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/>',
+  // File kinds
+  'icon-k-video': '<rect x="2" y="5" width="20" height="14" rx="2"/><polygon points="10 9 15 12 10 15 10 9"/>',
+  'icon-k-image': '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>',
+  'icon-k-pdf': '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 17v-4h1.5a1.5 1.5 0 0 1 0 3H8"/><path d="M13 13v4h1a2 2 0 0 0 0-4h-1z"/>',
+  'icon-k-slides': '<rect x="2" y="3" width="20" height="13" rx="2"/><line x1="12" y1="16" x2="12" y2="21"/><line x1="8" y1="21" x2="16" y2="21"/><polyline points="7 12 10 9 13 11 17 7"/>',
+  'icon-k-doc': '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/><line x1="8" y1="9" x2="10" y2="9"/>',
+  'icon-k-sheet': '<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/>',
+  'icon-k-design': '<path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.59 7.59"/><circle cx="11" cy="11" r="2"/>',
+  'icon-k-audio': '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
 }
 function ensureIcons() {
   const defs = document.querySelector('svg defs')
@@ -296,7 +372,8 @@ const icon = (id, extraClass = '') => `<svg class="vc-icon ${extraClass}" aria-h
 const SYNONYM_GROUPS = [
   ['video', 'videos', 'mp4', 'mov', 'clip'],
   ['imagen', 'imagenes', 'image', 'images', 'foto', 'fotos', 'jpg', 'jpeg', 'png', 'webp'],
-  ['logo', 'logos', 'logotipo', 'logotipos', 'svg', 'eps'],
+  ['logo', 'logos', 'logotipo', 'logotipos'],
+  ['diseno', 'editable', 'editables', 'photoshop', 'psd', 'psb', 'illustrator', 'ai', 'eps', 'indesign', 'indd', 'vector', 'vectorial', 'svg'],
   ['redes', 'rrss', 'social', 'sociales', 'instagram', 'post', 'posts', 'stories', 'carrusel'],
   ['catalogo', 'catalogos', 'catalog', 'catalogue'],
   ['diptico', 'dipticos', 'triptico', 'tripticos', 'folleto', 'folletos', 'brochure', 'leaflet', 'flyer'],
@@ -381,7 +458,7 @@ function buildSearchIndex() {
     const labels = (asset.labels || []).map((l) => l.name)
     state.searchIndex.set(asset.id, {
       title: tokenize(assetTitle(asset)),
-      meta: tokenize([...lines, materialType?.display_name, fileTypeLabel(asset.file_type), normalizeFileType(asset.file_type), asset.language, ...labels].filter(Boolean).join(' ')),
+      meta: tokenize([...lines, materialType?.display_name, fileInfo(asset).kindLabel, fileInfo(asset).ext, asset.language, ...labels].filter(Boolean).join(' ')),
       extra: tokenize(`${asset.original_filename || ''} ${asset.description || ''}`),
       titleNorm: normalizeText(assetTitle(asset)),
     })
@@ -451,7 +528,7 @@ function filterSuggestions(tokens) {
   }
   state.brands.forEach((b) => consider('brand', b.id, b.display_name, countAssets((a) => assetBrandIds(a).has(b.id)), 'Línea', 'icon-tag'))
   state.materialTypes.forEach((mt) => consider('mt', mt.id, mt.display_name, countAssets((a) => a.material_type_id === mt.id), 'Categoría', 'icon-layers'))
-  state.fileTypeFacets.forEach((f) => consider('ft', f.id, f.label, f.count, 'Formato', 'icon-file'))
+  state.fileTypeFacets.forEach((f) => consider('ft', f.id, f.label, f.count, 'Tipo', f.icon))
   return out.sort((a, b) => b.score - a.score || b.count - a.count)
 }
 
@@ -697,17 +774,20 @@ async function loadInitialData() {
   materialTypes.forEach((mt) => state.materialTypesById.set(mt.id, mt))
   assets.forEach((a) => state.assetsById.set(a.id, a))
 
-  // There's no lookup table for file types — it's a free-text column on
-  // assets (migrations/0001_initial_schema.sql) — so the facet is built
-  // from what's actually present in the accessible list.
-  const counts = new Map()
+  // The "Tipo de archivo" facet groups files by kind (see FILE_KINDS) and
+  // lists the actual formats inside each one ("PPTX", "AI · PSB").
+  const kinds = new Map()
   assets.forEach((a) => {
-    const key = normalizeFileType(a.file_type) || 'otro'
-    counts.set(key, (counts.get(key) || 0) + 1)
+    const info = fileInfo(a)
+    if (!kinds.has(info.kind)) kinds.set(info.kind, { count: 0, exts: new Set() })
+    const entry = kinds.get(info.kind)
+    entry.count++
+    if (info.ext) entry.exts.add(info.ext.toUpperCase())
   })
-  state.fileTypeFacets = Array.from(counts.entries())
-    .map(([key, count]) => ({ id: key, label: fileTypeLabel(key), count }))
-    .sort((a, b) => b.count - a.count)
+  state.fileTypeFacets = Array.from(kinds.entries()).map(([id, { count, exts }]) => {
+    const def = FILE_KIND_BY_ID.get(id)
+    return { id, label: def.label, count, icon: def.icon, color: def.color, hint: Array.from(exts).sort().join(' · ') }
+  })
 
   // Deep links from /brand-v2/:name and /category-v2/:name.
   if (window.BRAND_FILTER) {
@@ -787,10 +867,10 @@ function railCard(asset, meta, rank) {
   const src = previewSourceFor(asset)
   return `
     <button type="button" class="vc-rail-card" onclick="openQuickLook(${asset.id})" title="${escapeHtml(assetTitle(asset))}">
-      <span class="vc-rail-card__thumb"${src ? '' : ' style="background:var(--brand-50);"'}>
-        ${src ? `<img src="${escapeHtml(src)}" alt="" loading="lazy" />` : icon(isArchiveType(asset.file_type) ? 'icon-archive' : 'icon-file')}
+      <span class="vc-rail-card__thumb"${src ? '' : ` style="${kindTint(asset)}"`}>
+        ${src ? `<img src="${escapeHtml(src)}" alt="" loading="lazy" />` : kindPlaceholder(asset, '2rem')}
         ${rank ? `<span class="vc-rail-card__rank">${rank}</span>` : ''}
-        <span class="vc-rail-card__type">${escapeHtml(fileTypeLabel(asset.file_type))}</span>
+        <span class="vc-rail-card__type">${escapeHtml(fileInfo(asset).extLabel)}</span>
       </span>
       <span class="vc-rail-card__title">${escapeHtml(assetTitle(asset))}</span>
       <span class="vc-rail-card__meta">${escapeHtml(meta)}</span>
@@ -1039,7 +1119,7 @@ function updateViewButtons() {
 function facetOptions(options, selectedSet, kind) {
   return options
     .filter((opt) => opt.count > 0 || selectedSet.has(kind === 'ft' ? opt.id : Number(opt.id)))
-    .sort((a, b) => String(a.label).localeCompare(String(b.label), 'es', { sensitivity: 'base', numeric: true }))
+    .sort((a, b) => (a.id === 'otro') - (b.id === 'otro') || String(a.label).localeCompare(String(b.label), 'es', { sensitivity: 'base', numeric: true }))
 }
 
 function renderFilterPanel() {
@@ -1081,10 +1161,15 @@ function renderGroup(optionsContainerId, options, selectedSet, kind) {
   }
   container.innerHTML = options.map((opt) => {
     const checked = selectedSet.has(kind === 'ft' ? opt.id : Number(opt.id))
+    // File kinds get their icon and the formats they include ("PPTX").
+    const label = opt.icon
+      ? `<span class="vc-filter-option__kind" style="color:${opt.color};background:color-mix(in srgb, ${opt.color} 12%, var(--gray-0));">${icon(opt.icon)}</span>
+         <span class="vc-filter-option__text">${escapeHtml(opt.label)}${opt.hint ? ` <small>${escapeHtml(opt.hint)}</small>` : ''}</span>`
+      : escapeHtml(opt.label)
     return `
       <label class="vc-filter-option">
         <input type="checkbox" id="cb-${kind}-${escapeHtml(String(opt.id))}" data-kind="${kind}" data-id="${escapeHtml(String(opt.id))}" ${checked ? 'checked' : ''} onchange="toggleFilterValue(this)" />
-        ${escapeHtml(opt.label)} <span class="vc-filter-option__count">${opt.count}</span>
+        ${label} <span class="vc-filter-option__count">${opt.count}</span>
       </label>
     `
   }).join('')
@@ -1363,9 +1448,9 @@ function buildSuggestItems(raw) {
   state.filtered.slice(0, 5).forEach((asset) => {
     const brand = state.brandsById.get(asset.brand_id)
     items.push({
-      group: 'Materiales', thumb: previewSourceFor(asset), icon: isArchiveType(asset.file_type) ? 'icon-archive' : 'icon-file',
+      group: 'Materiales', thumb: previewSourceFor(asset), icon: fileInfo(asset).icon, iconColor: fileInfo(asset).color,
       label: assetTitle(asset), labelHtml: highlightTokens(assetTitle(asset), tokens),
-      hint: [fileTypeLabel(asset.file_type), brand && brand.display_name, formatFileSize(asset.file_size)].filter(Boolean).join(' · '),
+      hint: [fileInfo(asset).extLabel, brand && brand.display_name, formatFileSize(asset.file_size)].filter(Boolean).join(' · '),
       run: () => { saveRecentSearch(query); closeSuggest(); openQuickLook(asset.id) },
     })
   })
@@ -1408,7 +1493,7 @@ function renderSuggest() {
     return `${header}
       <div class="vc-suggest__item${item.footer ? ' vc-suggest__item--footer' : ''}" id="suggest-item-${i}" role="option" aria-selected="false"
            onmousedown="event.preventDefault()" onclick="runSuggestItem(${i})" onmousemove="setSuggestIndex(${i})">
-        <span class="vc-suggest__icon">${item.thumb ? `<img src="${escapeHtml(item.thumb)}" alt="" loading="lazy" />` : icon(item.icon)}</span>
+        <span class="vc-suggest__icon"${item.iconColor ? ` style="color:${item.iconColor};"` : ''}>${item.thumb ? `<img src="${escapeHtml(item.thumb)}" alt="" loading="lazy" />` : icon(item.icon)}</span>
         <span class="vc-suggest__text">
           <span class="vc-suggest__label">${item.labelHtml || escapeHtml(item.label)}</span>
           ${item.hint ? `<span class="vc-suggest__hint">${escapeHtml(item.hint)}</span>` : ''}
@@ -1511,7 +1596,7 @@ function computeFiltered() {
       if (!Array.from(state.selectedBrandIds).some((id) => ids.has(id))) return false
     }
     if (state.selectedMaterialTypeIds.size > 0 && !state.selectedMaterialTypeIds.has(asset.material_type_id)) return false
-    if (state.selectedFileTypes.size > 0 && !state.selectedFileTypes.has(normalizeFileType(asset.file_type) || 'otro')) return false
+    if (state.selectedFileTypes.size > 0 && !state.selectedFileTypes.has(fileInfo(asset).kind)) return false
     if (state.favoritesOnly && !state.favorites.has(asset.id)) return false
     if (state.newOnly && !isNewAsset(asset)) return false
     if (tokens.length) {
@@ -1570,7 +1655,7 @@ function activeFilterEntries() {
   state.selectedMaterialTypeIds.forEach((id) => entries.push({ kind: 'mt', id, label: state.materialTypesById.get(id)?.display_name || String(id) }))
   state.selectedFileTypes.forEach((id) => {
     const facet = state.fileTypeFacets.find((f) => f.id === id)
-    entries.push({ kind: 'ft', id, label: facet ? facet.label : fileTypeLabel(id) })
+    entries.push({ kind: 'ft', id, label: facet ? facet.label : (FILE_KIND_BY_ID.get(id)?.label || id) })
   })
   return entries
 }
@@ -1650,12 +1735,12 @@ function renderCard(asset) {
 
   return `
     <article class="vc-card" style="view-transition-name: asset-${asset.id};">
-      <button type="button" class="vc-card__preview" onclick="openQuickLook(${asset.id})" aria-label="Vista rápida: ${escapeHtml(title)}" style="${previewSrc ? '' : 'background:var(--brand-50);'}">
+      <button type="button" class="vc-card__preview" onclick="openQuickLook(${asset.id})" aria-label="Vista rápida: ${escapeHtml(title)}" style="${previewSrc ? '' : kindTint(asset)}">
         ${previewSrc
           ? `<img src="${escapeHtml(previewSrc)}" alt="" loading="lazy" />`
-          : `<svg class="vc-icon" style="width:2.5rem;height:2.5rem;color:var(--brand-300);" aria-hidden="true"><use href="#${isArchiveType(asset.file_type) ? 'icon-archive' : 'icon-file'}"></use></svg>`}
+          : kindPlaceholder(asset)}
         <span class="vc-card__badges">
-          <span class="vc-card__filetype">${escapeHtml(fileTypeLabel(asset.file_type))}</span>
+          <span class="vc-card__filetype">${escapeHtml(fileInfo(asset).extLabel)}</span>
           ${isNewAsset(asset) ? `<span class="vc-card__new">${icon('icon-sparkles')} Nuevo</span>` : ''}
         </span>
         <span class="vc-card__hint">${icon('icon-eye')} Vista rápida</span>
@@ -1768,8 +1853,8 @@ function quickLookPreview(asset) {
   if (normalizeFileType(asset.file_type).includes('pdf')) return `<iframe src="${url}#view=FitH" title="Vista previa del PDF" loading="lazy"></iframe>`
   return `
     <div class="vc-ql__placeholder">
-      ${icon(isArchiveType(asset.file_type) ? 'icon-archive' : 'icon-file')}
-      <span>${escapeHtml(fileTypeLabel(asset.file_type))} · sin vista previa, descárgalo para abrirlo</span>
+      ${kindPlaceholder(asset, '3rem')}
+      <span>${escapeHtml(fileInfo(asset).kindLabel)} (${escapeHtml(fileInfo(asset).extLabel)}) · sin vista previa, descárgalo para abrirlo</span>
     </div>
   `
 }
@@ -1805,14 +1890,15 @@ function renderQuickLook(asset) {
     .join('')
   const related = relatedAssets(asset)
   const size = formatFileSize(asset.file_size)
-  const canOpenOriginal = !isArchiveType(asset.file_type)
+  // Only formats a browser can show; the rest just download.
+  const canOpenOriginal = ['pdf', 'imagen', 'video', 'audio'].includes(fileInfo(asset).kind)
 
   document.getElementById('ql-body').innerHTML = `
     <div class="vc-ql__preview">${quickLookPreview(asset)}</div>
     <div class="vc-ql__content">
       <div>
         <div class="vc-ql__badges">
-          <span class="vc-ql__badge">${escapeHtml(fileTypeLabel(asset.file_type))}</span>
+          <span class="vc-ql__badge" style="background:${fileInfo(asset).color};">${icon(fileInfo(asset).icon)} ${escapeHtml(fileInfo(asset).extLabel)}</span>
           ${isNewAsset(asset) ? `<span class="vc-ql__badge vc-ql__badge--new">${icon('icon-sparkles')} Nuevo</span>` : ''}
         </div>
         <h2 class="vc-ql__title" id="ql-title">${escapeHtml(title)}</h2>
@@ -1835,7 +1921,7 @@ function renderQuickLook(asset) {
         <div><dt>Categoría</dt><dd>${materialType
           ? `<button type="button" class="vc-chip vc-chip--link" onclick="closeQuickLook(); setOnlyFilter('mt', ${materialType.id})" title="Ver toda la categoría">${escapeHtml(materialType.display_name)}</button>`
           : '—'}</dd></div>
-        <div><dt>Formato</dt><dd>${escapeHtml(fileTypeLabel(asset.file_type))}${size ? ` · ${size}` : ''}</dd></div>
+        <div><dt>Formato</dt><dd>${escapeHtml(fileInfo(asset).kindLabel)}${fileInfo(asset).ext ? ` · ${escapeHtml(fileInfo(asset).extLabel)}` : ''}${size ? ` · ${size}` : ''}</dd></div>
         <div><dt>Publicado</dt><dd>${formatDate(asset.created_at)}</dd></div>
         ${asset.original_filename ? `<div class="vc-ql__meta-wide"><dt>Archivo</dt><dd class="vc-ql__filename">${escapeHtml(asset.original_filename)}</dd></div>` : ''}
       </dl>
@@ -1849,10 +1935,10 @@ function renderQuickLook(asset) {
               const rBrand = state.brandsById.get(r.brand_id)
               return `
                 <button type="button" class="vc-related" onclick="openQuickLook(${r.id})">
-                  <span class="vc-related__thumb">${src ? `<img src="${escapeHtml(src)}" alt="" loading="lazy" />` : icon(isArchiveType(r.file_type) ? 'icon-archive' : 'icon-file')}</span>
+                  <span class="vc-related__thumb"${src ? '' : ` style="${kindTint(r)}"`}>${src ? `<img src="${escapeHtml(src)}" alt="" loading="lazy" />` : kindPlaceholder(r, '1.4rem')}</span>
                   <span class="vc-related__text">
                     <span class="vc-related__title">${escapeHtml(assetTitle(r))}</span>
-                    <span class="vc-related__meta">${escapeHtml(fileTypeLabel(r.file_type))}${rBrand ? ` · ${escapeHtml(rBrand.display_name)}` : ''}</span>
+                    <span class="vc-related__meta">${escapeHtml(fileInfo(r).extLabel)}${rBrand ? ` · ${escapeHtml(rBrand.display_name)}` : ''}</span>
                   </span>
                 </button>
               `
@@ -1935,10 +2021,11 @@ function assetPaletteItem(asset, group, tokens) {
   return {
     group,
     thumb: previewSourceFor(asset),
-    icon: isArchiveType(asset.file_type) ? 'icon-archive' : 'icon-file',
+    icon: fileInfo(asset).icon,
+    iconColor: fileInfo(asset).color,
     label: title,
     labelHtml: highlightTokens(title, tokens),
-    hint: [fileTypeLabel(asset.file_type), brand && brand.display_name, formatFileSize(asset.file_size)].filter(Boolean).join(' · '),
+    hint: [fileInfo(asset).extLabel, brand && brand.display_name, formatFileSize(asset.file_size)].filter(Boolean).join(' · '),
     action: 'Vista rápida',
     run: () => openQuickLook(asset.id),
   }
@@ -1969,7 +2056,7 @@ function renderPaletteResults() {
     return `${header}
       <button type="button" class="vc-palette__item" id="palette-item-${i}" role="option" aria-selected="${i === 0}"
               onmousemove="setPaletteIndex(${i})" onclick="runPaletteItem(${i})">
-        <span class="vc-palette__item-icon">${item.thumb ? `<img src="${escapeHtml(item.thumb)}" alt="" loading="lazy" />` : icon(item.icon)}</span>
+        <span class="vc-palette__item-icon"${item.iconColor ? ` style="color:${item.iconColor};"` : ''}>${item.thumb ? `<img src="${escapeHtml(item.thumb)}" alt="" loading="lazy" />` : icon(item.icon)}</span>
         <span class="vc-palette__item-text">
           <span class="vc-palette__item-label">${item.labelHtml || escapeHtml(item.label)}</span>
           ${item.hint ? `<span class="vc-palette__item-hint">${escapeHtml(item.hint)}</span>` : ''}

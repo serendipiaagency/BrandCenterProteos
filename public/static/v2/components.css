@@ -383,6 +383,31 @@
   height: 16px;
 }
 
+.vc-filter-option__kind {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  font-size: 0.95rem;
+}
+
+.vc-filter-option__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.vc-filter-option__text small {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .vc-filter-option__count {
   margin-left: auto;
   font-size: var(--font-size-xs);

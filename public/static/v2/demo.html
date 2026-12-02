@@ -228,7 +228,17 @@
       ['PLUS — Roll-up feria 85×200', [5], 10, 'pdf', 48, 100, 'Archivo listo para imprenta, con sangrado.', true],
       ['PLUS — Vídeo aplicación', [5], 13, 'mp4', 95, 120, '', true],
       ['REVEAL — Logotipo', [3], 12, 'png', 0.4, 150, '', true],
+      // Real-world oddities: a Photoshop large document stored with no MIME
+      // type, and an Illustrator file stored as application/postscript.
+      ['VELURIA — Lona 225×225 cm (editable)', [1], 10, 'psb', 310, 16, 'Archivo editable de Photoshop para imprenta.', false],
+      ['PBSerum — Logotipo corporativo (Illustrator)', [5], 12, 'ai', 1.2, 75, '', false],
     ]
+    // Same MIME strings production stores (see the assets table).
+    const DEMO_MIME = {
+      pdf: 'application/pdf', jpg: 'image/jpeg', png: 'image/png', svg: 'image/svg+xml', mp4: 'video/mp4',
+      zip: 'application/x-zip-compressed', ai: 'application/postscript', psb: '',
+      pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    }
 
     const DEMO_ASSETS = ROWS.map(([title, brandIds, typeId, fileType, sizeMb, age, description, hasThumb], i) => {
       const brand = DEMO_BRANDS.find((b) => b.id === brandIds[0])
@@ -241,7 +251,7 @@
         original_filename: `${title.replace(/[^\wáéíóúñ]+/gi, '_')}.${fileType}`,
         title,
         description,
-        file_type: fileType,
+        file_type: DEMO_MIME[fileType] ?? fileType,
         file_size: Math.round(sizeMb * 1024 * 1024),
         file_url: isImage && thumb ? thumb : 'data:text/plain;charset=utf-8,' + encodeURIComponent('Archivo de demostración: ' + title),
         thumbnail_url: thumb,
