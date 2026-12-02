@@ -2441,3 +2441,38 @@ kbd {
 ::view-transition-new(root) {
   animation-duration: 200ms;
 }
+
+/* ---------- Display type (Instrument Serif) for headings ----------
+   The serif has a single regular weight, so headings get size instead of
+   boldness. */
+.vc-hero__title,
+.vc-rail__title,
+.vc-ql__title {
+  font-family: var(--font-family-display);
+  font-weight: var(--font-weight-regular);
+  letter-spacing: -0.005em;
+}
+
+.vc-hero__title {
+  font-size: 2.6rem;
+  line-height: 1.05;
+  margin-bottom: var(--space-3);
+}
+
+.vc-rail__title {
+  font-size: 1.6rem;
+}
+
+.vc-ql__title {
+  font-size: 2rem;
+  line-height: 1.1;
+}
+
+@media (max-width: 640px) {
+  .vc-hero__title {
+    font-size: 2.1rem;
+  }
+  .vc-rail__title {
+    font-size: 1.35rem;
+  }
+}

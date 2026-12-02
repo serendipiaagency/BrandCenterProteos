@@ -2560,7 +2560,7 @@ function renderQuickLook(asset) {
         <div><dt>${escapeHtml(t('metaCategory'))}</dt><dd>${materialType
           ? `<button type="button" class="vc-chip vc-chip--link" onclick="closeQuickLook(); setOnlyFilter('mt', ${materialType.id})" title="${escapeHtml(t('seeCategory'))}"><span style="color:${categoryStyle(materialType).color};">${icon(categoryStyle(materialType).icon)}</span> ${escapeHtml(mtName(materialType))}</button>`
           : '—'}</dd></div>
-        <div><dt>${escapeHtml(t('metaFormat'))}</dt><dd>${escapeHtml(kindName(info.kind))}${info.ext ? ` · ${escapeHtml(extLabel(asset))}` : ''}${size ? ` · ${size}` : ''}</dd></div>
+        <div><dt>${escapeHtml(t('metaFormat'))}</dt><dd>${escapeHtml(kindName(info.kind))}${info.ext && extLabel(asset) !== kindName(info.kind).toUpperCase() ? ` · ${escapeHtml(extLabel(asset))}` : ''}${size ? ` · ${size}` : ''}</dd></div>
         <div><dt>${escapeHtml(t('metaLanguage'))}</dt><dd>${langCode
           ? `<button type="button" class="vc-chip vc-chip--link" onclick="closeQuickLook(); setOnlyFilter('lang', '${escapeHtml(langCode)}')">${escapeHtml(languageName(langCode))}</button>`
           : '—'}</dd></div>

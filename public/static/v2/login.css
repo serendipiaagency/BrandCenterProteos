@@ -588,3 +588,22 @@
     border-radius: var(--radius-md);
   }
 }
+
+/* ---------- Display type (Instrument Serif) ---------- */
+.lg-brand__title,
+.lg-card__title {
+  font-family: var(--font-family-display);
+  font-weight: var(--font-weight-regular);
+  letter-spacing: -0.005em;
+}
+
+.lg-brand__title {
+  font-size: clamp(2.6rem, 4vw, 3.6rem);
+  line-height: 1.02;
+  max-width: 15ch;
+}
+
+.lg-card__title {
+  font-size: 2.4rem;
+  line-height: 1.05;
+}

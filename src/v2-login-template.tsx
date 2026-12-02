@@ -15,10 +15,10 @@ export const V2LoginPage: FC = () => {
         <link rel="icon" href="/static/v2/brand/pbserum-favicon-192.png" sizes="192x192" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-        <link href="/static/v2/tokens.css?v=2" rel="stylesheet" />
-        <link href="/static/v2/components.css?v=7" rel="stylesheet" />
-        <link href="/static/v2/login.css?v=1" rel="stylesheet" />
+        <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
+        <link href="/static/v2/tokens.css?v=3" rel="stylesheet" />
+        <link href="/static/v2/components.css?v=8" rel="stylesheet" />
+        <link href="/static/v2/login.css?v=2" rel="stylesheet" />
       </head>
       <body class="lg-body">
         <svg width="0" height="0" style="position:absolute;" aria-hidden="true">

@@ -75,11 +75,14 @@
   --color-focus-ring: var(--brand-400);
 
   /* ---- Typography ----
-     Poppins: the font proteosbiotech.com actually renders its headings
-     in (confirmed in their page CSS — their Elementor kit's declared
-     default is Roboto/Helvetica, but every heading in the real markup
-     is hard-set to "Poppins"). Matching that instead of inventing one. */
-  --font-family-base: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+     Instrument Sans for the interface (crisp, slightly condensed, holds
+     up in dense lists and tables) and Instrument Serif for display
+     headings (greeting, login, quick-look titles, admin page titles) —
+     an editorial pairing that suits premium skincare/biotech, instead of
+     the ubiquitous geometric sans (Poppins/Inter/Manrope) look. Both from
+     the same foundry, so they're designed to sit together. */
+  --font-family-base: 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-family-display: 'Instrument Serif', Georgia, 'Times New Roman', serif;
   --font-family-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
 
   --font-size-xs:   0.75rem;  /* 12px — meta text, badges */
