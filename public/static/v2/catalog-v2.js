@@ -197,6 +197,39 @@ const I18N = {
     assetLinkFailed: 'No se pudo copiar el enlace',
     backToTop: 'Volver arriba',
     summaryAria: 'Resumen',
+    sinceLastVisit: (n) => `Nuevo desde tu última visita · ${n}`,
+    kitsRail: 'Kits de marketing',
+    kitCount: (n) => `${n} ${plural(n, 'material', 'materiales')}`,
+    kitLabel: 'Kit',
+    kitDownload: (size) => `Descargar kit (ZIP${size ? ` · ${size}` : ''})`,
+    kitCopyLink: 'Copiar enlace',
+    kitLinkCopied: 'Enlace del kit copiado',
+    kitExit: 'Salir del kit',
+    kitNotFound: 'Este kit no existe o no incluye materiales de tus líneas.',
+    onlyKit: (name) => `Kit: ${name}`,
+    select: 'Seleccionar',
+    selectTitle: 'Selecciona varios materiales para descargarlos juntos en un ZIP',
+    selectAria: (title) => `Seleccionar ${title}`,
+    selectedN: (n, size) => (n ? `${n} ${plural(n, 'seleccionado', 'seleccionados')}${size ? ` · ${size}` : ''}` : 'Toca los materiales que quieras descargar juntos'),
+    selectAllVisible: (n) => `Seleccionar los ${n}`,
+    clearSelection: 'Quitar selección',
+    exitSelect: 'Salir de la selección',
+    selectionBar: 'Materiales seleccionados',
+    downloadZip: 'Descargar ZIP',
+    zipPreparing: (i, n) => `Preparando ZIP… ${i} de ${n}`,
+    zipCompressing: 'Creando el archivo ZIP…',
+    zipReady: 'ZIP descargado',
+    zipTooBig: (max) => `La selección supera ${max}. Selecciona menos materiales o descarga los más pesados por separado.`,
+    zipFailed: (n) => `ZIP descargado. ${n} ${plural(n, 'archivo no se pudo añadir', 'archivos no se pudieron añadir')}.`,
+    zipError: 'No se pudo crear el ZIP. Inténtalo de nuevo.',
+    saveAsKit: 'Guardar como kit',
+    kitNamePrompt: 'Nombre del kit (lo verán los distribuidores):',
+    kitSaved: 'Kit guardado. Enlace copiado al portapapeles.',
+    kitSaveFailed: 'No se pudo guardar el kit',
+    digestOn: 'Resumen de novedades por email: sí',
+    digestOff: 'Resumen de novedades por email: no',
+    digestSaved: (on) => (on ? 'Recibirás el resumen de novedades por email' : 'Ya no recibirás el resumen de novedades'),
+    favSyncFailed: 'No se pudo guardar el favorito en tu cuenta',
   },
   en: {
     dateLocale: 'en-GB',
@@ -337,6 +370,39 @@ const I18N = {
     assetLinkFailed: "Couldn't copy the link",
     backToTop: 'Back to top',
     summaryAria: 'Summary',
+    sinceLastVisit: (n) => `New since your last visit · ${n}`,
+    kitsRail: 'Marketing kits',
+    kitCount: (n) => `${n} ${plural(n, 'material', 'materials')}`,
+    kitLabel: 'Kit',
+    kitDownload: (size) => `Download kit (ZIP${size ? ` · ${size}` : ''})`,
+    kitCopyLink: 'Copy link',
+    kitLinkCopied: 'Kit link copied',
+    kitExit: 'Leave kit',
+    kitNotFound: "This kit doesn't exist or has no materials for your product lines.",
+    onlyKit: (name) => `Kit: ${name}`,
+    select: 'Select',
+    selectTitle: 'Select several materials to download them together as a ZIP',
+    selectAria: (title) => `Select ${title}`,
+    selectedN: (n, size) => (n ? `${n} selected${size ? ` · ${size}` : ''}` : 'Tap the materials you want to download together'),
+    selectAllVisible: (n) => `Select all ${n}`,
+    clearSelection: 'Clear selection',
+    exitSelect: 'Leave selection',
+    selectionBar: 'Selected materials',
+    downloadZip: 'Download ZIP',
+    zipPreparing: (i, n) => `Preparing ZIP… ${i} of ${n}`,
+    zipCompressing: 'Creating the ZIP file…',
+    zipReady: 'ZIP downloaded',
+    zipTooBig: (max) => `The selection is over ${max}. Select fewer materials or download the largest ones separately.`,
+    zipFailed: (n) => `ZIP downloaded. ${n} ${plural(n, "file couldn't be added", "files couldn't be added")}.`,
+    zipError: "Couldn't create the ZIP. Please try again.",
+    saveAsKit: 'Save as kit',
+    kitNamePrompt: 'Kit name (distributors will see it):',
+    kitSaved: 'Kit saved. Link copied to the clipboard.',
+    kitSaveFailed: "Couldn't save the kit",
+    digestOn: 'New-materials email digest: on',
+    digestOff: 'New-materials email digest: off',
+    digestSaved: (on) => (on ? "You'll get the new-materials email digest" : "You won't get the new-materials digest any more"),
+    favSyncFailed: "Couldn't save the favourite to your account",
   },
 }
 
@@ -453,6 +519,32 @@ const api = {
   },
   async getPopularDownloads() {
     const response = await axios.get(`/api/public/popular-downloads?_t=${Date.now()}`, { headers: this.getHeaders() })
+    return response.data
+  },
+  async getMyState() {
+    const response = await axios.get(`/api/public/me/state?_t=${Date.now()}`, { headers: this.getHeaders() })
+    return response.data
+  },
+  async markSeen() {
+    await axios.post('/api/public/me/seen', {}, { headers: this.getHeaders() })
+  },
+  async setFavorite(assetId, on) {
+    const url = `/api/public/favorites/${assetId}`
+    if (on) await axios.put(url, {}, { headers: this.getHeaders() })
+    else await axios.delete(url, { headers: this.getHeaders() })
+  },
+  async importFavorites(ids) {
+    await axios.post('/api/public/favorites/import', { ids }, { headers: this.getHeaders() })
+  },
+  async setDigest(optIn) {
+    await axios.put('/api/public/me/digest', { optIn }, { headers: this.getHeaders() })
+  },
+  async getKits() {
+    const response = await axios.get(`/api/public/kits?_t=${Date.now()}`, { headers: this.getHeaders() })
+    return response.data.kits || []
+  },
+  async createKit(body) {
+    const response = await axios.post('/api/kits', body, { headers: this.getHeaders() })
     return response.data
   },
 }
@@ -701,6 +793,7 @@ function withTransition(update) {
 // ---- Icons (added to the page's existing inline sprite, so the server
 // template and the demo page don't need to list them) ----
 const EXTRA_ICONS = {
+  'icon-check': '<polyline points="20 6 9 17 4 12"/>',
   'icon-grid': '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   'icon-list': '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
   'icon-link': '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
@@ -1029,9 +1122,18 @@ const state = {
   downloadsOnly: false,
   newOnly: false,
   openAssetId: null,
-  // Favorites are NOT a backend feature today (no favorites table/endpoint)
-  // — stored per browser only until the real feature is built.
+  // Favorites live in the user's account (/api/public/me/state); this
+  // browser copy shows them instantly and is merged into the account once.
   favorites: new Set(readJson('v2_favorites', [])),
+  kits: [], // [{ slug, title, title_en, description, description_en, asset_ids }]
+  kitSlug: null,
+  selectMode: false,
+  selected: new Set(),
+  zipBusy: false,
+  zipStatus: '',
+  previousVisit: null, // previous visit (server), for "Nuevo desde tu última visita"
+  isStaff: false,
+  digestOptIn: true,
 }
 state.lang = initialLanguage()
 
@@ -1071,6 +1173,7 @@ function enhanceShell() {
         <div class="vc-hero__search" id="hero-search"></div>
       </section>
       <div class="vc-rails" id="rails" hidden></div>
+      <section class="vc-kit-banner" id="kit-banner" hidden></section>
       <div class="vc-toolbar" id="toolbar"></div>
     `
   }
@@ -1097,6 +1200,7 @@ function enhanceShell() {
   }
 
   document.body.insertAdjacentHTML('beforeend', overlaysMarkup())
+  document.body.insertAdjacentHTML('beforeend', '<div class="vc-selbar" id="selection-bar" role="region" hidden></div>')
 
   translateStatic()
   renderHeaderBar()
@@ -1267,6 +1371,7 @@ function renderHeaderBar() {
           </span>
         </div>
         <button type="button" class="vc-menu__item" role="menuitem" onclick="closeAccountMenu(); toggleNewOnly(true)">${icon('icon-sparkles')} ${escapeHtml(t('menuNews', newCount))}</button>
+        <button type="button" class="vc-menu__item" role="menuitemcheckbox" aria-checked="${state.digestOptIn}" onclick="toggleDigest()">${icon('icon-bolt')} ${escapeHtml(t(state.digestOptIn ? 'digestOn' : 'digestOff'))}</button>
         <button type="button" class="vc-menu__item" role="menuitem" onclick="closeAccountMenu(); openPalette()">${icon('icon-search')} ${escapeHtml(t('menuQuickSearch'))} <span class="vc-menu__keys"><kbd>${IS_MAC ? '⌘' : 'Ctrl'}</kbd><kbd>K</kbd></span></button>
         <a class="vc-menu__item" role="menuitem" href="/change-password">${icon('icon-key')} ${escapeHtml(t('menuPassword'))}</a>
         ${canAdmin ? `<a class="vc-menu__item" role="menuitem" href="/admin">${icon('icon-dashboard')} ${escapeHtml(t('menuAdmin'))}</a>` : ''}
@@ -1362,9 +1467,14 @@ async function loadInitialData() {
   const ok = await checkAuth()
   if (!ok) return
 
-  let brands, materialTypes, assets
+  let brands, materialTypes, assets, kits
   try {
-    ;[brands, materialTypes, assets] = await Promise.all([api.getBrands(), api.getMaterialTypes(), api.getAssets()])
+    ;[brands, materialTypes, assets, kits] = await Promise.all([
+      api.getBrands(),
+      api.getMaterialTypes(),
+      api.getAssets(),
+      api.getKits().catch(() => []),
+    ])
   } catch (error) {
     console.error('❌ Failed to load catalog data:', error)
     renderLoadError()
@@ -1374,6 +1484,7 @@ async function loadInitialData() {
   state.brands = brands
   state.materialTypes = materialTypes
   state.allAssets = assets
+  state.kits = kits
   brands.forEach((b) => state.brandsById.set(b.id, b))
   materialTypes.forEach((mt) => state.materialTypesById.set(mt.id, mt))
   assets.forEach((a) => state.assetsById.set(a.id, a))
@@ -1421,6 +1532,11 @@ async function loadInitialData() {
   filterOptionsBySearch()
   applyFilters()
 
+  if (state.kitSlug && !currentKit()) {
+    state.kitSlug = null
+    applyFilters()
+    showToast(t('kitNotFound'))
+  }
   if (pendingAssetId && state.assetsById.has(pendingAssetId)) openQuickLook(pendingAssetId)
   loadActivity()
 }
@@ -1430,6 +1546,7 @@ async function loadActivity() {
   const [activity, popular] = await Promise.all([
     api.getMyActivity().catch(() => null),
     api.getPopularDownloads().catch(() => null),
+    syncAccountState(),
   ])
   if (activity) {
     // Keep anything downloaded in the meantime (already added locally).
@@ -1507,7 +1624,7 @@ function scrollRail(id, direction) {
 }
 
 function isBrowsing() {
-  return !state.searchTokens.length && !activeFilterEntries().length && !state.newOnly && !state.favoritesOnly && !state.downloadsOnly
+  return !state.searchTokens.length && !activeFilterEntries().length && !state.newOnly && !state.favoritesOnly && !state.downloadsOnly && !state.kitSlug
 }
 
 function renderRails() {
@@ -1519,6 +1636,14 @@ function renderRails() {
   }
 
   const sections = []
+
+  const fresh = sinceLastVisit()
+  if (fresh.length) {
+    sections.push(railSection('since', t('sinceLastVisit', fresh.length), 'icon-bolt', fresh.slice(0, 12).map((a) => railCard(a, formatDate(a.created_at)))))
+  }
+
+  const kits = state.kits.filter((k) => k.asset_ids.some((id) => state.assetsById.has(id)))
+  if (kits.length) sections.push(railSection('kits', t('kitsRail'), 'icon-archive', kits.map(kitCard)))
 
   const popular = state.popular.items
     .map((item) => ({ asset: state.assetsById.get(Number(item.asset_id)), downloads: Number(item.downloads) || 0 }))
@@ -1571,6 +1696,7 @@ function readUrlState() {
   if (params.get('fav') === '1') state.favoritesOnly = true
   if (params.get('descargas') === '1') state.downloadsOnly = true
   if (params.get('nuevos') === '1') state.newOnly = true
+  if (params.get('kit')) state.kitSlug = params.get('kit').slice(0, 80)
   const assetId = Number(params.get('asset'))
   return Number.isInteger(assetId) && assetId > 0 ? assetId : null
 }
@@ -1586,6 +1712,7 @@ function currentViewParams({ includeAsset = true } = {}) {
   if (state.favoritesOnly) params.set('fav', '1')
   if (state.downloadsOnly) params.set('descargas', '1')
   if (state.newOnly) params.set('nuevos', '1')
+  if (state.kitSlug) params.set('kit', state.kitSlug)
   if (includeAsset && state.openAssetId) params.set('asset', String(state.openAssetId))
   return params
 }
@@ -1666,6 +1793,9 @@ function renderToolbar() {
         <button type="button" data-view="grid" onclick="setView('grid')" title="${escapeHtml(t('gridView'))}" aria-label="${escapeHtml(t('gridView'))}">${icon('icon-grid')}</button>
         <button type="button" data-view="list" onclick="setView('list')" title="${escapeHtml(t('listView'))}" aria-label="${escapeHtml(t('listView'))}">${icon('icon-list')}</button>
       </div>
+      <button type="button" class="vc-btn vc-btn--ghost vc-btn--sm" id="select-toggle" aria-pressed="${state.selectMode}" onclick="toggleSelectMode()" title="${escapeHtml(t('selectTitle'))}">
+        ${icon('icon-check')} <span>${escapeHtml(t('select'))}</span>
+      </button>
       <button type="button" class="vc-btn vc-btn--ghost vc-btn--sm" onclick="copyViewLink()" title="${escapeHtml(t('shareViewTitle'))}">
         ${icon('icon-link')} <span>${escapeHtml(t('shareView'))}</span>
       </button>
@@ -1833,6 +1963,7 @@ function clearFilters() {
   state.favoritesOnly = false
   state.downloadsOnly = false
   state.newOnly = false
+  state.kitSlug = null
   document.getElementById('search-input').value = ''
   updateSearchState('')
   closeSuggest()
@@ -1885,6 +2016,7 @@ function toggleFavorite(assetId) {
   if (isFav) state.favorites.delete(assetId)
   else state.favorites.add(assetId)
   storageSet('v2_favorites', JSON.stringify(Array.from(state.favorites)))
+  api.setFavorite(assetId, !isFav).catch(() => showToast(t('favSyncFailed')))
 
   document.querySelectorAll(`[data-fav-for="${assetId}"]`).forEach((btn) => {
     btn.setAttribute('aria-pressed', String(!isFav))
@@ -2208,6 +2340,8 @@ function computeFiltered() {
   const tokens = state.searchTokens
   const rawNorm = normalizeText(state.searchQuery)
   const mine = state.downloadsOnly ? downloadedIds() : null
+  const kit = currentKit()
+  const kitOrder = kit ? new Map(kit.asset_ids.map((id, i) => [id, i])) : null
   state.scores = new Map()
   const filtered = state.allAssets.filter((asset) => {
     if (state.selectedBrandIds.size > 0) {
@@ -2220,6 +2354,7 @@ function computeFiltered() {
     if (state.favoritesOnly && !state.favorites.has(asset.id)) return false
     if (mine && !mine.has(asset.id)) return false
     if (state.newOnly && !isNewAsset(asset)) return false
+    if (kitOrder && !kitOrder.has(asset.id)) return false
     if (tokens.length) {
       const score = scoreAsset(asset, tokens, rawNorm)
       if (score <= 0) return false
@@ -2238,9 +2373,12 @@ function computeFiltered() {
     size: (a, b) => (b.file_size || 0) - (a.file_size || 0),
     // "Mis descargas" without an explicit sort: most recently downloaded first.
     downloaded: (a, b) => (lastDownload.get(b.id) || 0) - (lastDownload.get(a.id) || 0),
+    // A kit without an explicit sort keeps marketing's order.
+    kit: (a, b) => kitOrder.get(a.id) - kitOrder.get(b.id),
   }
   let sortId = state.sort === 'relevance' && !tokens.length ? 'recent' : state.sort
   if (state.downloadsOnly && !state.sortExplicit && !tokens.length) sortId = 'downloaded'
+  if (kitOrder && !state.sortExplicit && !tokens.length) sortId = 'kit'
   state.filtered = filtered.sort(sorters[sortId] || sorters.recent)
 }
 
@@ -2255,6 +2393,8 @@ function applyFilters({ animate = false } = {}) {
     renderToolbarSummary()
     updateSentinel()
     renderRails()
+    renderKitBanner()
+    renderSelectionBar()
   }
   if (animate) withTransition(update)
   else update()
@@ -2296,6 +2436,7 @@ function renderActiveChips() {
   if (state.newOnly) extras.push({ label: t('onlyNew'), onclick: 'toggleNewOnly(false)' })
   if (state.favoritesOnly) extras.push({ label: t('onlyFavs'), onclick: 'toggleFavoritesOnly(false)' })
   if (state.downloadsOnly) extras.push({ label: t('onlyDownloads'), onclick: 'toggleDownloadsOnly(false)' })
+  if (currentKit()) extras.push({ label: t('onlyKit', kitTitle(currentKit())), onclick: 'exitKit()' })
 
   if (!entries.length && !extras.length) {
     container.style.display = 'none'
@@ -2368,10 +2509,12 @@ function renderCard(asset) {
   const isFav = state.favorites.has(asset.id)
   const title = assetTitle(asset)
   const langCode = assetLanguage(asset)
+  const isSelected = state.selectMode && state.selected.has(asset.id)
 
   return `
-    <article class="vc-card" style="view-transition-name: asset-${asset.id};">
-      <button type="button" class="vc-card__preview" onclick="openQuickLook(${asset.id})" aria-label="${escapeHtml(t('quickLookAria', title))}" style="${previewSrc ? '' : kindTint(asset)}">
+    <article class="vc-card${isSelected ? ' is-selected' : ''}" data-card-for="${asset.id}" style="view-transition-name: asset-${asset.id};">
+      ${state.selectMode ? `<button type="button" class="vc-card__select" data-select-for="${asset.id}" aria-pressed="${isSelected}" onclick="toggleSelected(${asset.id})" aria-label="${escapeHtml(t('selectAria', title))}">${icon('icon-check')}</button>` : ''}
+      <button type="button" class="vc-card__preview" onclick="onCardPreview(${asset.id})" aria-label="${escapeHtml(state.selectMode ? t('selectAria', title) : t('quickLookAria', title))}" style="${previewSrc ? '' : kindTint(asset)}">
         ${previewSrc
           ? `<img src="${escapeHtml(previewSrc)}" alt="" loading="lazy" />`
           : kindPlaceholder(asset)}
@@ -2843,6 +2986,330 @@ async function copyAssetLink(assetId) {
 }
 
 let toastTimer = null
+
+// ============================================
+// Account state, kits, multi-select and ZIP downloads (v2)
+// ============================================
+
+// Favorites, previous visit and digest preference from the account. Runs
+// after the grid is on screen. Favorites kept in this browser before v2 are
+// merged into the account once.
+async function syncAccountState() {
+  let me
+  try {
+    me = await api.getMyState()
+  } catch {
+    return
+  }
+  state.isStaff = !!me.isStaff
+  state.digestOptIn = me.digestOptIn !== false
+  const server = new Set((me.favorites || []).map(Number))
+  const localOnly = Array.from(state.favorites).filter((id) => !server.has(id))
+  if (localOnly.length) api.importFavorites(localOnly).catch(() => {})
+  state.favorites = new Set([...server, ...state.favorites])
+  storageSet('v2_favorites', JSON.stringify(Array.from(state.favorites)))
+
+  // "Previous visit" stays fixed for this browser session, so reloading
+  // doesn't empty "Nuevo desde tu última visita"; the server is told about
+  // this visit once per session.
+  const KEY = 'v2_prev_visit'
+  let stored = null
+  try {
+    stored = window.sessionStorage.getItem(KEY)
+  } catch {
+    stored = null
+  }
+  if (stored === null) {
+    state.previousVisit = me.lastSeenAt || null
+    try {
+      window.sessionStorage.setItem(KEY, state.previousVisit || '')
+    } catch {
+      /* private mode: fine */
+    }
+    api.markSeen().catch(() => {})
+  } else {
+    state.previousVisit = stored || null
+  }
+
+  renderHeaderBar()
+  if (state.favoritesOnly) applyFilters()
+  else {
+    document.querySelectorAll('[data-fav-for]').forEach((btn) => {
+      const on = state.favorites.has(Number(btn.dataset.favFor))
+      btn.setAttribute('aria-pressed', String(on))
+      btn.querySelector('svg')?.classList.toggle('vc-icon--fill', on)
+    })
+    renderSelectionBar()
+  }
+}
+
+function sinceLastVisit() {
+  const since = parseDate(state.previousVisit)
+  if (!since) return []
+  return state.allAssets
+    .filter((a) => (parseDate(a.created_at) || 0) > since)
+    .sort((a, b) => (parseDate(b.created_at) || 0) - (parseDate(a.created_at) || 0))
+}
+
+async function toggleDigest() {
+  const next = !state.digestOptIn
+  state.digestOptIn = next
+  closeAccountMenu()
+  renderHeaderBar()
+  try {
+    await api.setDigest(next)
+    showToast(t('digestSaved', next))
+  } catch {
+    state.digestOptIn = !next
+    renderHeaderBar()
+  }
+}
+
+// ---- Kits ----
+function currentKit() {
+  return state.kitSlug ? state.kits.find((k) => k.slug === state.kitSlug) || null : null
+}
+function kitTitle(kit) {
+  return (state.lang === 'en' && kit.title_en) || kit.title
+}
+function kitDescription(kit) {
+  return (state.lang === 'en' && kit.description_en) || kit.description || ''
+}
+function kitAssets(kit) {
+  return kit.asset_ids.map((id) => state.assetsById.get(id)).filter(Boolean)
+}
+function totalSize(assets) {
+  return assets.reduce((sum, a) => sum + (Number(a.file_size) || 0), 0)
+}
+
+function kitCard(kit) {
+  const assets = kitAssets(kit)
+  const thumbs = assets.map(previewSourceFor).filter(Boolean).slice(0, 4)
+  return `
+    <button type="button" class="vc-rail-card vc-rail-card--kit" onclick="openKit(${escapeHtml(JSON.stringify(kit.slug))})" title="${escapeHtml(kitTitle(kit))}">
+      <span class="vc-rail-card__thumb vc-kit-mosaic vc-kit-mosaic--${Math.max(1, thumbs.length)}">
+        ${thumbs.length ? thumbs.map((src) => `<img src="${escapeHtml(src)}" alt="" loading="lazy" />`).join('') : icon('icon-archive')}
+        <span class="vc-rail-card__type">${escapeHtml(t('kitLabel'))}</span>
+      </span>
+      <span class="vc-rail-card__title">${escapeHtml(kitTitle(kit))}</span>
+      <span class="vc-rail-card__meta">${escapeHtml(t('kitCount', assets.length))} · ${escapeHtml(formatFileSize(totalSize(assets)))}</span>
+    </button>
+  `
+}
+
+function openKit(slug) {
+  state.kitSlug = slug
+  applyFilters({ animate: true })
+  document.getElementById('kit-banner')?.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'start' })
+}
+
+function exitKit() {
+  state.kitSlug = null
+  applyFilters({ animate: true })
+}
+
+function kitLink(kit) {
+  return `${window.location.origin}/catalog-v2?kit=${encodeURIComponent(kit.slug)}`
+}
+
+async function copyKitLink() {
+  const kit = currentKit()
+  if (!kit) return
+  try {
+    await navigator.clipboard.writeText(kitLink(kit))
+    showToast(t('kitLinkCopied'))
+  } catch {
+    showToast(t('copyFailedAddress'))
+  }
+}
+
+function renderKitBanner() {
+  const el = document.getElementById('kit-banner')
+  if (!el) return
+  const kit = currentKit()
+  if (!kit) {
+    el.hidden = true
+    el.innerHTML = ''
+    return
+  }
+  const assets = kitAssets(kit)
+  const description = kitDescription(kit)
+  el.hidden = false
+  el.innerHTML = `
+    <div class="vc-kit-banner__text">
+      <span class="vc-kit-banner__eyebrow">${icon('icon-archive')} ${escapeHtml(t('kitLabel'))} · ${escapeHtml(t('kitCount', assets.length))}</span>
+      <h2 class="vc-kit-banner__title">${escapeHtml(kitTitle(kit))}</h2>
+      ${description ? `<p class="vc-kit-banner__desc">${escapeHtml(description)}</p>` : ''}
+    </div>
+    <div class="vc-kit-banner__actions">
+      <button type="button" class="vc-btn vc-btn--primary" onclick="downloadZip(currentKit().asset_ids, currentKit().slug)" ${state.zipBusy ? 'disabled' : ''}>
+        ${icon('icon-download')} ${escapeHtml(state.zipBusy ? state.zipStatus : t('kitDownload', formatFileSize(totalSize(assets))))}
+      </button>
+      <button type="button" class="vc-btn vc-btn--ghost" onclick="copyKitLink()">${icon('icon-link')} ${escapeHtml(t('kitCopyLink'))}</button>
+      <button type="button" class="vc-btn vc-btn--ghost" onclick="exitKit()">${icon('icon-close')} ${escapeHtml(t('kitExit'))}</button>
+    </div>
+  `
+}
+
+// ---- Multi-select ----
+function onCardPreview(assetId) {
+  if (state.selectMode) toggleSelected(assetId)
+  else openQuickLook(assetId)
+}
+
+function toggleSelectMode(force) {
+  state.selectMode = typeof force === 'boolean' ? force : !state.selectMode
+  if (!state.selectMode) state.selected.clear()
+  document.getElementById('select-toggle')?.setAttribute('aria-pressed', String(state.selectMode))
+  document.body.classList.toggle('vc-selecting', state.selectMode)
+  renderGrid()
+  renderSelectionBar()
+}
+
+function toggleSelected(assetId) {
+  const id = Number(assetId)
+  if (state.selected.has(id)) state.selected.delete(id)
+  else state.selected.add(id)
+  const on = state.selected.has(id)
+  document.querySelector(`[data-card-for="${id}"]`)?.classList.toggle('is-selected', on)
+  document.querySelector(`[data-select-for="${id}"]`)?.setAttribute('aria-pressed', String(on))
+  renderSelectionBar()
+}
+
+function selectAllFiltered() {
+  state.filtered.forEach((a) => state.selected.add(a.id))
+  renderGrid()
+  renderSelectionBar()
+}
+
+function clearSelection() {
+  state.selected.clear()
+  renderGrid()
+  renderSelectionBar()
+}
+
+function renderSelectionBar() {
+  const bar = document.getElementById('selection-bar')
+  if (!bar) return
+  if (!state.selectMode) {
+    bar.hidden = true
+    bar.innerHTML = ''
+    return
+  }
+  const assets = Array.from(state.selected).map((id) => state.assetsById.get(id)).filter(Boolean)
+  const remaining = state.filtered.filter((a) => !state.selected.has(a.id)).length
+  bar.hidden = false
+  bar.setAttribute('aria-label', t('selectionBar'))
+  bar.innerHTML = `
+    <span class="vc-selbar__count" aria-live="polite">${escapeHtml(state.zipBusy ? state.zipStatus : t('selectedN', assets.length, assets.length ? formatFileSize(totalSize(assets)) : ''))}</span>
+    <div class="vc-selbar__actions">
+      ${remaining && !state.zipBusy ? `<button type="button" class="vc-btn vc-btn--ghost vc-btn--sm" onclick="selectAllFiltered()">${escapeHtml(t('selectAllVisible', state.filtered.length))}</button>` : ''}
+      ${assets.length && !state.zipBusy ? `<button type="button" class="vc-btn vc-btn--ghost vc-btn--sm" onclick="clearSelection()">${escapeHtml(t('clearSelection'))}</button>` : ''}
+      ${state.isStaff && assets.length && !state.zipBusy ? `<button type="button" class="vc-btn vc-btn--ghost vc-btn--sm" onclick="saveSelectionAsKit()">${icon('icon-archive')} ${escapeHtml(t('saveAsKit'))}</button>` : ''}
+      <button type="button" class="vc-btn vc-btn--primary vc-btn--sm" onclick="downloadZip(Array.from(state.selected))" ${assets.length && !state.zipBusy ? '' : 'disabled'}>${icon('icon-download')} ${escapeHtml(t('downloadZip'))}</button>
+      <button type="button" class="vc-icon-btn" onclick="toggleSelectMode(false)" aria-label="${escapeHtml(t('exitSelect'))}" title="${escapeHtml(t('exitSelect'))}">${icon('icon-close')}</button>
+    </div>
+  `
+}
+
+async function saveSelectionAsKit() {
+  const ids = Array.from(state.selected)
+  if (!ids.length) return
+  const name = window.prompt(t('kitNamePrompt'))
+  if (!name || !name.trim()) return
+  try {
+    const created = await api.createKit({ title: name.trim(), asset_ids: ids })
+    state.kits = await api.getKits().catch(() => state.kits)
+    const kit = state.kits.find((k) => k.slug === created.slug)
+    if (kit) navigator.clipboard?.writeText(kitLink(kit)).catch(() => {})
+    toggleSelectMode(false)
+    showToast(t('kitSaved'))
+    if (kit) openKit(kit.slug)
+  } catch {
+    showToast(t('kitSaveFailed'))
+  }
+}
+
+// ---- ZIP download (built in the browser from /api/files) ----
+const ZIP_MAX_BYTES = 1.5 * 1024 ** 3
+const JSZIP_SRC = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
+
+function loadScriptOnce(src) {
+  return new Promise((resolve, reject) => {
+    if (document.querySelector(`script[src="${src}"]`) && window.JSZip) return resolve()
+    const el = document.createElement('script')
+    el.src = src
+    el.onload = resolve
+    el.onerror = () => reject(new Error('script'))
+    document.head.appendChild(el)
+  })
+}
+
+function zipEntryName(asset, used) {
+  const ext = (fileInfo(asset).ext || '').toLowerCase()
+  let name = String(asset.original_filename || assetTitle(asset) || `material-${asset.id}`).replace(/[\\/:*?"<>|]+/g, '-').trim()
+  if (ext && !name.toLowerCase().endsWith(`.${ext}`)) name += `.${ext}`
+  let candidate = name
+  for (let n = 2; used.has(candidate.toLowerCase()); n++) candidate = name.replace(/(\.[^.]+)?$/, ` (${n})$1`)
+  used.add(candidate.toLowerCase())
+  return candidate
+}
+
+function setZipStatus(text) {
+  state.zipStatus = text
+  renderSelectionBar()
+  renderKitBanner()
+}
+
+async function downloadZip(ids, name) {
+  if (state.zipBusy) return
+  const assets = ids.map((id) => state.assetsById.get(Number(id))).filter(Boolean)
+  if (!assets.length) return
+  if (totalSize(assets) > ZIP_MAX_BYTES) {
+    showToast(t('zipTooBig', formatFileSize(ZIP_MAX_BYTES)))
+    return
+  }
+  state.zipBusy = true
+  setZipStatus(t('zipPreparing', 0, assets.length))
+  let failed = 0
+  try {
+    await loadScriptOnce(JSZIP_SRC)
+    const zip = new window.JSZip()
+    const used = new Set()
+    for (let i = 0; i < assets.length; i++) {
+      const asset = assets[i]
+      setZipStatus(t('zipPreparing', i + 1, assets.length))
+      try {
+        const response = await fetch(asset.file_url, { credentials: 'same-origin', headers: api.getHeaders() })
+        if (!response.ok) throw new Error(String(response.status))
+        zip.file(zipEntryName(asset, used), await response.blob(), { binary: true })
+        trackDownload(asset.id)
+      } catch {
+        failed++
+      }
+    }
+    if (failed === assets.length) throw new Error('nothing downloaded')
+    setZipStatus(t('zipCompressing'))
+    // Media is already compressed: STORE keeps it fast and light on memory.
+    const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE', streamFiles: true })
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = `${name || 'pbserum-brand-center'}-${new Date().toISOString().slice(0, 10)}.zip`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000)
+    showToast(failed ? t('zipFailed', failed) : t('zipReady'))
+  } catch {
+    showToast(t('zipError'))
+  } finally {
+    state.zipBusy = false
+    state.zipStatus = ''
+    renderSelectionBar()
+    renderKitBanner()
+  }
+}
+
 function showToast(message) {
   const toast = document.getElementById('toast')
   toast.textContent = message
