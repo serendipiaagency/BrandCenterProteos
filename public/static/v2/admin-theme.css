@@ -455,6 +455,24 @@ input[type="checkbox"] {
   background: var(--color-bg-page);
 }
 
+/* Spanish labels are longer than the English ones the card's inline grid
+   was sized for — let its buttons shrink instead of overflowing the card. */
+.asset-actions > .btn-secondary,
+.asset-actions > .btn-download {
+  min-width: 0 !important;
+  padding-left: 10px !important;
+  padding-right: 10px !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ad-login .form-label,
+.ad-login .btn-login {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
 /* ---------- Misc ---------- */
 .empty-icon {
   color: var(--gray-300);
