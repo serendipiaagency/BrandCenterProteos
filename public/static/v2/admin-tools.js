@@ -155,8 +155,14 @@
           return sum / (px.length / 4) < 14
         }
         video.onseeked = async () => {
-          if (points.length && isDark()) {
-            video.currentTime = points.shift()
+          if (isDark()) {
+            if (points.length) {
+              video.currentTime = points.shift()
+              return
+            }
+            // Never save an all-black thumbnail.
+            cleanup()
+            reject(new Error('no se encontró un fotograma con imagen'))
             return
           }
           try {
