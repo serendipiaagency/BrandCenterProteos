@@ -115,7 +115,7 @@ async function handleLogin(event) {
   setBusy(button, true, 'Entrar', 'Entrando…')
 
   try {
-    const response = await axios.post('/api/public/login', { email, password })
+    const response = await axios.post('/api/public/login', { email, password, remember: $('remember').checked })
     if (!response.data.success) throw Object.assign(new Error(response.data.message), { status: 401 })
 
     const target = $('remember').checked ? storage('local') : storage('session')

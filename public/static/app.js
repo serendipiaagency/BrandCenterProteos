@@ -174,9 +174,15 @@ const api = {
     return response.data
   },
   
-  async getSession(userId) {
-    const response = await axios.get(`/api/auth/session?userId=${userId}`)
+  // The session lives in an HttpOnly cookie set by /api/auth/login, so the
+  // server always knows who is calling — no user id is sent from here.
+  async getSession() {
+    const response = await axios.get('/api/auth/session')
     return response.data
+  },
+
+  async logout() {
+    await axios.post('/api/auth/logout')
   },
   
   async getLabels() {
@@ -222,10 +228,6 @@ const api = {
     if (filters.search) url += `search=${encodeURIComponent(filters.search)}&`
     if (filters.file_type) url += `file_type=${encodeURIComponent(filters.file_type)}&`
 
-    // Add userId for brand permissions filtering
-    if (state.currentUser) {
-      url += `userId=${state.currentUser.id}&`
-    }
     
     // Add cache-busting timestamp to force fresh data
     url += `_t=${Date.now()}&`
@@ -371,7 +373,7 @@ const api = {
   },
   
   async getUsers() {
-    const response = await axios.get(`/api/users?currentUserId=${state.currentUser.id}`)
+    const response = await axios.get('/api/users')
     return response.data.users
   },
   
@@ -400,24 +402,18 @@ const api = {
     return response.data
   },
   
-  async getUserPassword(userId) {
-    const currentUserId = state.currentUser?.id
-    const response = await axios.get(`/api/users/${userId}/password?currentUserId=${currentUserId}`)
+  async updateUserPassword(userId, newPassword) {
+    const response = await axios.put(`/api/users/${userId}/password`, { newPassword })
     return response.data
   },
-  
-  async updateUserPassword(userId, newPassword) {
-    const currentUserId = state.currentUser?.id
-    const response = await axios.put(`/api/users/${userId}/password`, { 
-      newPassword: newPassword,
-      currentUserId: currentUserId 
-    })
+
+  async generateUserPassword(userId) {
+    const response = await axios.post(`/api/users/${userId}/reset-password`)
     return response.data
   },
   
   async syncUsersToMailchimp(offset = 0, limit = 40) {
-    const currentUserId = state.currentUser?.id
-    const response = await axios.post(`/api/users/sync-mailchimp?currentUserId=${currentUserId}&offset=${offset}&limit=${limit}`)
+    const response = await axios.post(`/api/users/sync-mailchimp?offset=${offset}&limit=${limit}`)
     return response.data
   },
   
@@ -527,7 +523,7 @@ const handleLogin = async (e) => {
     
     if (result.success) {
       state.currentUser = result.user
-      localStorage.setItem('userId', result.user.id)
+      localStorage.removeItem('userId') // pre-v2 key, no longer used
       
       // Check if there's a redirect parameter in the URL
       const urlParams = new URLSearchParams(window.location.search)
@@ -557,7 +553,8 @@ const handleLogin = async (e) => {
   }
 }
 
-const handleLogout = () => {
+const handleLogout = async () => {
+  try { await api.logout() } catch (e) { /* the cookie expires anyway */ }
   state.currentUser = null
   state.currentPage = 'login'
   localStorage.removeItem('userId')
@@ -651,18 +648,15 @@ const handleResetPassword = async (e) => {
 }
 
 const checkAuth = async () => {
-  const userId = localStorage.getItem('userId')
-  
-  if (userId) {
-    try {
-      const result = await api.getSession(userId)
-      state.currentUser = result.user
-      state.currentPage = 'dashboard'
-      await loadInitialData()
-    } catch (error) {
-      console.error('Auth check failed:', error)
-      localStorage.removeItem('userId')
-    }
+  localStorage.removeItem('userId') // pre-v2 key, no longer trusted
+  try {
+    const result = await api.getSession()
+    state.currentUser = result.user
+    state.currentPage = 'dashboard'
+    await loadInitialData()
+  } catch (error) {
+    // 401 = not signed in (or session expired): show the login page.
+    state.currentUser = null
   }
 }
 
@@ -1754,18 +1748,33 @@ const syncUsersToMailchimp = async () => {
   }
 }
 
-const openPasswordModal = async (userId) => {
+// Passwords are stored encrypted, so they can't be shown: the admin sets a
+// new one or generates one, which is shown once to pass on to the user.
+const openPasswordModal = (userId) => {
+  const user = (state.users || []).find(u => u.id === userId)
+  passwordModal = { userId, userName: user?.name || user?.email || '', generated: null }
+  render()
+}
+
+const handleGeneratePassword = async () => {
+  if (!confirm('¿Generar una contraseña nueva? La actual dejará de funcionar.')) return
   try {
-    const result = await api.getUserPassword(userId)
-    passwordModal = {
-      userId,
-      currentPassword: result.password
-    }
+    showLoading()
+    const result = await api.generateUserPassword(passwordModal.userId)
+    passwordModal = { ...passwordModal, generated: result.newPassword }
     render()
   } catch (error) {
-    console.error('Error loading password:', error)
-    showNotification('Error loading password', 'error')
+    showNotification('No se pudo generar la contraseña', 'error')
+  } finally {
+    hideLoading()
   }
+}
+
+const copyGeneratedPassword = () => {
+  if (!passwordModal?.generated) return
+  navigator.clipboard?.writeText(passwordModal.generated)
+    .then(() => showNotification('Contraseña copiada', 'success'))
+    .catch(() => {})
 }
 
 const closePasswordModal = () => {
@@ -1781,11 +1790,11 @@ const handlePasswordChange = async (e) => {
   try {
     showLoading()
     await api.updateUserPassword(passwordModal.userId, newPassword)
-    showNotification('Password updated successfully!', 'success')
+    showNotification('Contraseña actualizada', 'success')
     closePasswordModal()
   } catch (error) {
     console.error('Password update error:', error)
-    showNotification('Error updating password', 'error')
+    showNotification(error.response?.data?.error || 'No se pudo actualizar la contraseña', 'error')
   } finally {
     hideLoading()
   }
@@ -3772,41 +3781,54 @@ const renderMaterialTypeModal = () => {
 
 const renderPasswordModal = () => {
   if (!passwordModal) return ''
+  const generated = passwordModal.generated
   
   return `
     <div class="modal-overlay" onclick="closePasswordModal()">
-      <div class="modal-content" onclick="event.stopPropagation()" style="max-width: 400px;">
+      <div class="modal-content" onclick="event.stopPropagation()" style="max-width: 420px;">
         <div class="modal-header">
-          <h3 class="modal-title">Manage Password</h3>
-          <button onclick="closePasswordModal()" class="modal-close">
+          <h3 class="modal-title">Contraseña${passwordModal.userName ? ' · ' + adEscape(passwordModal.userName) : ''}</h3>
+          <button onclick="closePasswordModal()" class="modal-close" aria-label="Cerrar">
             <i class="fas fa-times"></i>
           </button>
         </div>
         
         <form onsubmit="handlePasswordChange(event)" class="modal-body">
-          <div class="form-group">
-            <label class="form-label">Current Password</label>
-            <div style="padding: 0.75rem; background: #f8f9fa; border-radius: 8px; font-family: monospace; font-size: 0.875rem; color: var(--gray-900);">
-              ${passwordModal.currentPassword}
+          <p style="margin: 0 0 1rem; color: var(--gray-600, #555); font-size: 0.875rem; line-height: 1.5;">
+            <i class="fas fa-lock" aria-hidden="true"></i>
+            Las contraseñas se guardan cifradas y no se pueden ver. Puedes poner una nueva o generar una.
+          </p>
+          ${generated ? `
+            <div class="form-group">
+              <label class="form-label">Nueva contraseña generada (solo se muestra ahora)</label>
+              <div style="display:flex; gap:.5rem; align-items:center;">
+                <code style="flex:1; padding: 0.75rem; background: #f4f6f8; border-radius: 8px; font-size: 0.95rem; user-select: all;">${adEscape(generated)}</code>
+                <button type="button" class="btn-secondary" onclick="copyGeneratedPassword()"><i class="fas fa-copy"></i> Copiar</button>
+              </div>
             </div>
-          </div>
+          ` : ''}
           
           <div class="form-group">
-            <label class="form-label">New Password</label>
+            <label class="form-label" for="new-password">Poner una contraseña concreta</label>
             <input 
               id="new-password" 
               type="text" 
               required
+              minlength="6"
+              autocomplete="new-password"
               class="form-input"
-              placeholder="Enter new password"
+              placeholder="Mínimo 6 caracteres, sin espacios"
             />
           </div>
           
           <div class="modal-footer">
-            <button type="button" onclick="closePasswordModal()" class="btn-secondary">Cancel</button>
+            <button type="button" onclick="handleGeneratePassword()" class="btn-secondary">
+              <i class="fas fa-dice"></i>
+              Generar una
+            </button>
             <button type="submit" class="btn-primary">
               <i class="fas fa-save"></i>
-              Update Password
+              Guardar
             </button>
           </div>
         </form>
@@ -4943,15 +4965,9 @@ const copyBrandLink = (brandName) => {
 
 const trackDownload = async (assetId) => {
   try {
-    const userId = state.currentUser?.id
-    if (!userId) {
-      console.warn('No user ID found for tracking')
-      return
-    }
-    
+    if (!state.currentUser) return
     await axios.post('/api/analytics/track/download', {
-      assetId: parseInt(assetId),
-      userId: parseInt(userId)
+      assetId: parseInt(assetId)
     })
     
     console.log('✅ Download tracked:', assetId)

@@ -176,7 +176,7 @@ export const V2LoginPage: FC = () => {
         </div>
 
         <script src="https://cdn.jsdelivr.net/npm/axios@1.6.0/dist/axios.min.js"></script>
-        <script src="/static/v2/login-v2.js?v=1"></script>
+        <script src="/static/v2/login-v2.js?v=2"></script>
       </body>
     </html>
   )

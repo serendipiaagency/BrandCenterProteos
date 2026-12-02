@@ -413,7 +413,9 @@ const checkAuth = async () => {
   }
 }
 
-function logout() {
+async function logout() {
+  // Clears the HttpOnly session cookie on the server, then local state.
+  try { await axios.post('/api/auth/logout') } catch (e) { /* expires anyway */ }
   storageRemove('catalog_token')
   storageRemove('catalog_user')
   window.location.href = '/login'
@@ -468,7 +470,7 @@ const trackDownload = async (assetId) => {
   try {
     const catalogUser = readJson('catalog_user', {})
     if (!catalogUser.id) return
-    await axios.post('/api/analytics/track/download', { assetId: id, userId: parseInt(catalogUser.id, 10) })
+    await axios.post('/api/analytics/track/download', { assetId: id }, { headers: api.getHeaders() })
   } catch (error) {
     console.error('❌ Failed to track download:', error)
   }
@@ -487,7 +489,7 @@ function recordView(assetId) {
     viewedThisSession.add(id)
     const catalogUser = readJson('catalog_user', {})
     if (catalogUser.id) {
-      axios.post('/api/analytics/track/view', { assetId: id, userId: parseInt(catalogUser.id, 10) }).catch(() => {})
+      axios.post('/api/analytics/track/view', { assetId: id }, { headers: api.getHeaders() }).catch(() => {})
     }
   }
   renderRails()

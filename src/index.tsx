@@ -17,6 +17,22 @@ import {
   type MailchimpConfig,
   type MailchimpMember 
 } from './mailchimp'
+import {
+  hashPassword,
+  verifyPassword,
+  randomToken,
+  randomPassword,
+  createSessionToken,
+  verifySessionToken,
+  sessionCookie,
+  clearSessionCookie,
+  readCookie,
+  SESSION_COOKIE,
+  canSeeAsset,
+  isStaff,
+  parseRegions,
+  type SessionUser,
+} from './security'
 
 // Type definitions
 type Bindings = {
@@ -28,9 +44,142 @@ type Bindings = {
   RESEND_API_KEY?: string
   MAILCHIMP_API_KEY?: string
   MAILCHIMP_LIST_ID?: string
+  // Signs session tokens. Required: without it nobody can sign in.
+  SESSION_SECRET?: string
+  // Only for local development: return password-reset links in the API
+  // response when no email provider is configured. Never set in a deploy.
+  ALLOW_DEV_RESET?: string
 }
 
-const app = new Hono<{ Bindings: Bindings }>()
+type Variables = {
+  user: SessionUser | null
+}
+
+const app = new Hono<{ Bindings: Bindings; Variables: Variables }>()
+
+// ============================================
+// Sessions + access control
+// ============================================
+// A session is a signed token (see src/security.ts) sent either as
+// "Authorization: Bearer <token>" or in the HttpOnly bc_session cookie. The
+// user is always loaded from the database, so deactivating an account or
+// changing its role takes effect on the next request.
+const SESSION_TTL_LONG = 60 * 60 * 24 * 30 // "remember me" / admin panel
+const SESSION_TTL_SHORT = 60 * 60 * 12
+
+async function loadSessionUser(c: any): Promise<SessionUser | null> {
+  const secret = c.env.SESSION_SECRET
+  if (!secret) return null
+  const bearer = c.req.header('Authorization')?.replace(/^Bearer\s+/i, '')
+  const cookie = readCookie(c.req.header('Cookie'), SESSION_COOKIE)
+  const userId = (await verifySessionToken(secret, bearer)) ?? (await verifySessionToken(secret, cookie))
+  if (!userId) return null
+  const row: any = await c.env.DB.prepare(`
+    SELECT id, email, name, role, region, country, language, brands_access
+    FROM users WHERE id = ? AND active = 1
+  `).bind(userId).first()
+  if (!row) return null
+  let brandsAccess: number[] = []
+  try {
+    const parsed = typeof row.brands_access === 'string' ? JSON.parse(row.brands_access) : row.brands_access
+    brandsAccess = Array.isArray(parsed) ? parsed.map(Number) : []
+  } catch {
+    brandsAccess = []
+  }
+  return { ...row, brandsAccess, regions: parseRegions(row.region) }
+}
+
+function publicUserPayload(user: any) {
+  let brandsAccess: number[] = []
+  try {
+    brandsAccess = typeof user.brands_access === 'string' ? JSON.parse(user.brands_access) : (user.brands_access || [])
+  } catch {
+    brandsAccess = []
+  }
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    region: user.region,
+    country: user.country,
+    language: user.language,
+    brands_access: brandsAccess,
+  }
+}
+
+// Issues a session: signed token in the JSON body (for Authorization
+// headers) and the same token in an HttpOnly cookie (for file downloads).
+async function startSession(c: any, userId: number, remember: boolean) {
+  const ttl = remember ? SESSION_TTL_LONG : SESSION_TTL_SHORT
+  const token = await createSessionToken(c.env.SESSION_SECRET, userId, ttl)
+  c.header('Set-Cookie', sessionCookie(token, remember ? ttl : null))
+  return token
+}
+
+// Checks a password and silently upgrades legacy plain-text storage.
+async function checkPasswordAndUpgrade(c: any, user: any, password: string): Promise<boolean> {
+  const { ok, needsRehash } = await verifyPassword(String(password || ''), user.password_hash)
+  if (ok && needsRehash) {
+    await c.env.DB.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(await hashPassword(String(password).trim()), user.id).run()
+  }
+  return ok
+}
+
+// Who may call what. Anything not listed as public needs a session;
+// writes need staff (admin/marketing); people, mail, analytics and
+// reports need admin.
+type Access = 'public' | 'user' | 'staff' | 'admin'
+const PUBLIC_ENDPOINTS = new Set([
+  'POST /api/auth/login',
+  'POST /api/auth/logout',
+  'POST /api/auth/forgot-password',
+  'GET /api/auth/verify-reset-token',
+  'POST /api/auth/reset-password',
+  'POST /api/auth/change-password',
+  'POST /api/public/login',
+  'POST /api/public/verify-token',
+  'POST /api/public/request',
+])
+
+function requiredAccess(method: string, path: string): Access {
+  if (PUBLIC_ENDPOINTS.has(`${method} ${path}`)) return 'public'
+  if (path.startsWith('/api/files/')) return 'public' // the route checks access itself (and redirects browsers to login)
+  if (path.startsWith('/api/analytics/track/')) return 'user'
+  if (/^\/api\/(users|resend|mailchimp|reports|analytics)(\/|$)/.test(path)) return 'admin'
+  if (method === 'GET') return 'user'
+  if (/^\/api\/(brands|material-types|labels)(\/|$)/.test(path)) return 'admin'
+  if (/^\/api\/(assets|upload)(\/|$)/.test(path)) return 'staff'
+  return 'user'
+}
+
+// Requests authenticated only by the cookie (not a header) must come from
+// this same site when they change something — blocks cross-site forgery.
+function isSameOriginWrite(c: any): boolean {
+  const source = c.req.header('Origin') || c.req.header('Referer')
+  if (!source) return false
+  try {
+    return new URL(source).host === new URL(c.req.url).host
+  } catch {
+    return false
+  }
+}
+
+app.use('/api/*', async (c, next) => {
+  if (c.req.method === 'OPTIONS') return next() // CORS preflight carries no credentials
+  const user = await loadSessionUser(c)
+  c.set('user', user)
+  const access = requiredAccess(c.req.method, c.req.path)
+  if (access === 'public') return next()
+  if (!user) return c.json({ error: 'Not authenticated' }, 401)
+  const viaHeader = /^Bearer\s+/i.test(c.req.header('Authorization') || '')
+  if (c.req.method !== 'GET' && !viaHeader && !isSameOriginWrite(c)) {
+    return c.json({ error: 'Cross-site request blocked' }, 403)
+  }
+  if (access === 'staff' && !isStaff(user)) return c.json({ error: 'Forbidden' }, 403)
+  if (access === 'admin' && user.role !== 'admin') return c.json({ error: 'Forbidden' }, 403)
+  return next()
+})
 
 // GLOBAL MIDDLEWARE: Disable ALL caching on ALL responses
 app.use('*', async (c, next) => {
@@ -83,12 +232,19 @@ app.post('/api/auth/login', async (c) => {
   if (!user) {
     return c.json({ error: 'Invalid credentials' }, 401)
   }
-  
-  // Verify password
-  if (user.password_hash !== password) {
+
+  if (!c.env.SESSION_SECRET) {
+    console.error('SESSION_SECRET is not configured — sign-in disabled')
+    return c.json({ error: 'Sign-in is not available right now' }, 503)
+  }
+
+  // Verify password (hashed; legacy plain text is upgraded on success)
+  if (!(await checkPasswordAndUpgrade(c, user, password))) {
     return c.json({ error: 'Invalid credentials' }, 401)
   }
-  
+
+  const token = await startSession(c, user.id as number, true)
+
   // Update last login
   await c.env.DB.prepare(`
     UPDATE users SET last_login = datetime('now') WHERE id = ?
@@ -99,83 +255,29 @@ app.post('/api/auth/login', async (c) => {
     INSERT INTO activity_log (user_id, action, details) 
     VALUES (?, 'login', ?)
   `).bind(user.id, JSON.stringify({ email })).run()
-  
-  return c.json({ 
+
+  return c.json({
     success: true,
-    user: {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role,
-      region: user.region,
-      country: user.country,
-      language: user.language,
-      brands_access: user.brands_access ? JSON.parse(user.brands_access as string) : []
-    }
+    token,
+    user: publicUserPayload(user)
   })
 })
 
-// Get current user info from localStorage userId
-app.get('/api/auth/me', async (c) => {
-  // Try to get userId from multiple sources
-  const userId = c.req.query('userId') || c.req.header('X-User-Id')
-  
-  if (!userId) {
-    return c.json({ error: 'Not authenticated' }, 401)
-  }
-  
-  const user = await c.env.DB.prepare(`
-    SELECT id, email, name, role, region, country, language, brands_access 
-    FROM users WHERE id = ? AND active = 1
-  `).bind(userId).first()
-  
-  if (!user) {
-    return c.json({ error: 'User not found' }, 404)
-  }
-  
-  return c.json({ 
-    user: {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role,
-      region: user.region,
-      country: user.country,
-      language: user.language,
-      brands_access: user.brands_access ? JSON.parse(user.brands_access as string) : []
-    }
-  })
+// Ends the session: clears the cookie (tokens held by scripts are simply
+// discarded client-side and expire on their own).
+app.post('/api/auth/logout', (c) => {
+  c.header('Set-Cookie', clearSessionCookie())
+  return c.json({ success: true })
 })
 
-app.get('/api/auth/session', async (c) => {
-  // In production, verify JWT token
-  const userId = c.req.query('userId')
-  
-  if (!userId) {
-    return c.json({ error: 'Not authenticated' }, 401)
-  }
-  
-  const user = await c.env.DB.prepare(`
-    SELECT id, email, name, role, region, country, language, brands_access 
-    FROM users WHERE id = ? AND active = 1
-  `).bind(userId).first()
-  
-  if (!user) {
-    return c.json({ error: 'User not found' }, 404)
-  }
-  
-  return c.json({ 
-    user: {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role,
-      region: user.region,
-      country: user.country,
-      language: user.language,
-      brands_access: user.brands_access ? JSON.parse(user.brands_access as string) : []
-    }
-  })
+// The signed-in user, from the verified session (never from a query
+// parameter — the old ?userId= let anyone be anyone).
+app.get('/api/auth/me', (c) => {
+  return c.json({ user: publicUserPayload({ ...c.get('user'), brands_access: c.get('user')!.brandsAccess }) })
+})
+
+app.get('/api/auth/session', (c) => {
+  return c.json({ user: publicUserPayload({ ...c.get('user'), brands_access: c.get('user')!.brandsAccess }) })
 })
 
 // Password Reset - Request token
@@ -201,7 +303,7 @@ app.post('/api/auth/forgot-password', async (c) => {
     }
     
     // Generate reset token (random string)
-    const token = Math.random().toString(36).substring(2) + Date.now().toString(36) + Math.random().toString(36).substring(2)
+    const token = randomToken()
     
     // Token expires in 1 hour
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString()
@@ -262,7 +364,7 @@ app.post('/api/auth/forgot-password', async (c) => {
     }
     
     // DEV ONLY: Include token in response if no Resend API key
-    if (!c.env.RESEND_API_KEY) {
+    if (!c.env.RESEND_API_KEY && c.env.ALLOW_DEV_RESET === 'true') {
       response.dev_token = token
       response.dev_reset_link = resetLink
     }
@@ -331,7 +433,7 @@ app.post('/api/auth/reset-password', async (c) => {
     
     // Check if token is valid and get user info
     const resetToken = await c.env.DB.prepare(`
-      SELECT prt.*, u.email, u.name, u.password_hash as old_password
+      SELECT prt.*, u.email, u.name
       FROM password_reset_tokens prt
       JOIN users u ON prt.user_id = u.id
       WHERE prt.token = ? AND prt.used = 0 AND prt.expires_at > datetime('now')
@@ -344,13 +446,13 @@ app.post('/api/auth/reset-password', async (c) => {
     // Record password change in history
     await c.env.DB.prepare(`
       INSERT INTO password_history (user_id, old_password, new_password, changed_by)
-      VALUES (?, ?, ?, NULL)
-    `).bind(resetToken.user_id, resetToken.old_password, trimmedPassword).run()
+      VALUES (?, NULL, '[cifrada]', NULL)
+    `).bind(resetToken.user_id).run()
     
     // Update user password and last_password_change
     await c.env.DB.prepare(`
       UPDATE users SET password_hash = ?, last_password_change = datetime('now') WHERE id = ?
-    `).bind(trimmedPassword, resetToken.user_id).run()
+    `).bind(await hashPassword(trimmedPassword), resetToken.user_id).run()
     
     // Mark token as used
     await c.env.DB.prepare(`
@@ -447,7 +549,7 @@ app.post('/api/auth/change-password', async (c) => {
     }
     
     // Verify current password (compare with trimmed version)
-    if (user.password_hash.trim() !== trimmedCurrent) {
+    if (!(await verifyPassword(trimmedCurrent, user.password_hash)).ok) {
       return c.json({ 
         success: false,
         message: 'Current password is incorrect' 
@@ -465,13 +567,13 @@ app.post('/api/auth/change-password', async (c) => {
     // Record password change in history
     await c.env.DB.prepare(`
       INSERT INTO password_history (user_id, old_password, new_password, changed_by)
-      VALUES (?, ?, ?, ?)
-    `).bind(user.id, user.password_hash, trimmedNew, user.id).run()
+      VALUES (?, NULL, '[cifrada]', ?)
+    `).bind(user.id, user.id).run()
     
     // Update user password and last_password_change
     await c.env.DB.prepare(`
       UPDATE users SET password_hash = ?, last_password_change = datetime('now') WHERE id = ?
-    `).bind(trimmedNew, user.id).run()
+    `).bind(await hashPassword(trimmedNew), user.id).run()
     
     // Send confirmation email
     if (c.env.RESEND_API_KEY) {
@@ -530,21 +632,11 @@ app.post('/api/auth/change-password', async (c) => {
 // ============================================
 
 app.get('/api/users', async (c) => {
-  const currentUserId = c.req.query('currentUserId')
-  
-  // Verificar si es admin
-  const currentUser = await c.env.DB.prepare(`
-    SELECT role FROM users WHERE id = ?
-  `).bind(currentUserId).first()
-  
-  const isAdmin = currentUser && currentUser.role === 'admin'
-  
-  // Si es admin, incluir password_hash y last_password_change
-  const query = isAdmin 
-    ? `SELECT id, email, name, role, region, country, distributor, language, brands_access, password_hash, active, created_at, last_login, last_password_change FROM users ORDER BY created_at DESC`
-    : `SELECT id, email, name, role, region, country, distributor, language, brands_access, active, created_at, last_login FROM users ORDER BY created_at DESC`
-  
-  const { results } = await c.env.DB.prepare(query).all()
+  // Admin-only route (see requiredAccess). Passwords are never returned.
+  const isAdmin = c.get('user')?.role === 'admin'
+  const { results } = await c.env.DB.prepare(
+    `SELECT id, email, name, role, region, country, distributor, language, brands_access, active, created_at, last_login, last_password_change FROM users ORDER BY created_at DESC`
+  ).all()
   
   return c.json({ users: results, isAdmin })
 })
@@ -754,17 +846,7 @@ app.get('/api/mailchimp/status', async (c) => {
 // Sync users to Mailchimp (bulk sync endpoint with pagination)
 app.post('/api/users/sync-mailchimp', async (c) => {
   try {
-    // Check if user is admin (use userId like other endpoints)
-    const userId = c.req.query('currentUserId') || c.req.header('X-User-Id')
-    
-    if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401)
-    }
-
-    const user = await c.env.DB.prepare(`
-      SELECT id, role FROM users WHERE id = ? AND active = 1
-    `).bind(userId).first()
-
+    const user = c.get('user')
     if (!user || user.role !== 'admin') {
       return c.json({ error: 'Admin access required' }, 403)
     }
@@ -855,7 +937,7 @@ app.post('/api/users', async (c) => {
     const data = await c.req.json()
     
     // Generate random password if not provided, then trim and validate
-    let password = data.password || Math.random().toString(36).slice(-12) + Math.random().toString(36).slice(-12).toUpperCase()
+    let password = String(data.password || randomPassword())
     password = password.trim()
     
     // Validate no spaces in password
@@ -868,7 +950,7 @@ app.post('/api/users', async (c) => {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
     `).bind(
       data.email,
-      password,
+      await hashPassword(password),
       data.name,
       data.role,
       data.region || null,
@@ -881,8 +963,8 @@ app.post('/api/users', async (c) => {
     // Record initial password in history
     await c.env.DB.prepare(`
       INSERT INTO password_history (user_id, old_password, new_password, changed_by)
-      VALUES (?, NULL, ?, ?)
-    `).bind(result.meta.last_row_id, password, data.currentUserId || null).run()
+      VALUES (?, NULL, '[cifrada]', ?)
+    `).bind(result.meta.last_row_id, c.get('user')?.id ?? null).run()
     
     // Send welcome email
     if (c.env.RESEND_API_KEY) {
@@ -1046,23 +1128,10 @@ app.put('/api/users/:id', async (c) => {
 app.get('/api/users/:id/password-history', async (c) => {
   try {
     const userId = c.req.param('id')
-    const currentUserId = c.req.query('currentUserId')
-    
-    // Verify admin
-    const currentUser = await c.env.DB.prepare(`
-      SELECT role FROM users WHERE id = ?
-    `).bind(currentUserId).first()
-    
-    if (!currentUser || currentUser.role !== 'admin') {
-      return c.json({ error: 'Unauthorized' }, 403)
-    }
-    
-    // Get password history
+    // Admin-only (requiredAccess). Only who/when — never password values.
     const { results } = await c.env.DB.prepare(`
       SELECT 
         ph.id,
-        ph.old_password,
-        ph.new_password,
         ph.changed_at,
         u.name as changed_by_name,
         u.email as changed_by_email
@@ -1083,16 +1152,8 @@ app.get('/api/users/:id/password-history', async (c) => {
 app.post('/api/users/:id/change-password', async (c) => {
   try {
     const userId = c.req.param('id')
-    const { newPassword, currentUserId } = await c.req.json()
-    
-    // Verify admin
-    const currentUser = await c.env.DB.prepare(`
-      SELECT role FROM users WHERE id = ?
-    `).bind(currentUserId).first()
-    
-    if (!currentUser || currentUser.role !== 'admin') {
-      return c.json({ error: 'Unauthorized' }, 403)
-    }
+    const { newPassword } = await c.req.json()
+    const currentUserId = c.get('user')!.id
     
     if (!newPassword) {
       return c.json({ error: 'New password is required' }, 400)
@@ -1121,13 +1182,13 @@ app.post('/api/users/:id/change-password', async (c) => {
     // Record password change in history
     await c.env.DB.prepare(`
       INSERT INTO password_history (user_id, old_password, new_password, changed_by)
-      VALUES (?, ?, ?, ?)
-    `).bind(userId, user.password_hash, trimmedPassword, currentUserId).run()
+      VALUES (?, NULL, '[cifrada]', ?)
+    `).bind(userId, currentUserId).run()
     
     // Update user password
     await c.env.DB.prepare(`
       UPDATE users SET password_hash = ?, last_password_change = datetime('now') WHERE id = ?
-    `).bind(trimmedPassword, userId).run()
+    `).bind(await hashPassword(trimmedPassword), userId).run()
     
     // Send notification email
     if (c.env.RESEND_API_KEY) {
@@ -1500,7 +1561,8 @@ app.get('/api/assets', async (c) => {
   const materialTypeId = c.req.query('material_type_id')
   const search = c.req.query('search')
   const fileType = c.req.query('file_type')
-  const userId = c.req.query('userId')  // For brand permissions
+  // Brand/region permissions come from the verified session, never the URL.
+  const userId = c.get('user')?.id
   
   let query = `
     SELECT a.*, 
@@ -1747,6 +1809,11 @@ app.get('/api/assets/:id', async (c) => {
   `).bind(assetId).all()
   
   const brand_ids = brandResults.map((r: any) => r.brand_id)
+
+  const viewer = c.get('user')!
+  if (!canSeeAsset(viewer, asset as any, brand_ids)) {
+    return c.json({ error: 'Asset not found' }, 404)
+  }
   
   // Parse regions
   let regions = []
@@ -2504,7 +2571,8 @@ app.put('/api/assets/:id/file', async (c) => {
 // Track view event
 app.post('/api/analytics/track/view', async (c) => {
   try {
-    const { assetId, userId } = await c.req.json()
+    const { assetId } = await c.req.json()
+    const userId = c.get('user')!.id
     
     console.log('👁️ Track view:', { assetId, userId })
     
@@ -2568,7 +2636,8 @@ app.post('/api/analytics/track/view', async (c) => {
 // Track download event
 app.post('/api/analytics/track/download', async (c) => {
   try {
-    const { assetId, userId } = await c.req.json()
+    const { assetId } = await c.req.json()
+    const userId = c.get('user')!.id
     
     console.log('📥 Track download:', { assetId, userId })
     
@@ -3367,8 +3436,37 @@ app.get('/api/reports/export', async (c) => {
 
 app.get('/api/files/:filename{.*}', async (c) => {
   const filename = c.req.param('filename')
-  
-  console.log('📁 Requesting file:', filename)
+
+  // Files need a session (Authorization header or the HttpOnly cookie that
+  // the browser sends on <img>/<a download>). A browser opening a link
+  // without one is sent to the login page and back.
+  const viewer = await loadSessionUser(c)
+  if (!viewer) {
+    const wantsPage = (c.req.header('Accept') || '').includes('text/html')
+    if (wantsPage) {
+      const back = new URL(c.req.url)
+      return c.redirect(`/login?redirect=${encodeURIComponent(back.pathname + back.search)}`)
+    }
+    return c.json({ error: 'Authentication required' }, 401)
+  }
+
+  // If the file belongs to an asset, the viewer must be allowed to see that
+  // asset (brand + region + not draft). Files not linked to any asset
+  // (e.g. brand logos) are available to any signed-in user.
+  if (!isStaff(viewer)) {
+    const url = `/api/files/${filename}`
+    const asset: any = await c.env.DB.prepare(`
+      SELECT id, brand_id, region, status FROM assets
+      WHERE filename = ? OR file_url = ? OR thumbnail_url = ?
+      LIMIT 1
+    `).bind(filename, url, url).first()
+    if (asset) {
+      const { results: extra } = await c.env.DB.prepare('SELECT brand_id FROM asset_brands WHERE asset_id = ?').bind(asset.id).all()
+      if (!canSeeAsset(viewer, asset, (extra || []).map((r: any) => Number(r.brand_id)))) {
+        return c.json({ error: 'Not allowed' }, 403)
+      }
+    }
+  }
   
   const object = (await c.env.R2.get(filename)) ?? (c.env.R2_PROD_READONLY ? await c.env.R2_PROD_READONLY.get(filename) : null)
 
@@ -3382,7 +3480,8 @@ app.get('/api/files/:filename{.*}', async (c) => {
   return new Response(object.body, {
     headers: {
       'Content-Type': object.httpMetadata?.contentType || 'application/octet-stream',
-      'Cache-Control': 'public, max-age=31536000'
+      // private: per-user access, so shared caches must not keep a copy.
+      'Cache-Control': 'private, max-age=86400'
     }
   })
 })
@@ -3416,7 +3515,8 @@ app.get('/api/stats', async (c) => {
     totalUsers: totalUsers?.count || 0,
     totalAssets: totalAssets?.count || 0,
     totalBrands: totalBrands?.count || 0,
-    recentActivity: recentActivity.results
+    // Who did what is staff-only information.
+    recentActivity: isStaff(c.get('user')) ? recentActivity.results : []
   })
 })
 
@@ -3424,87 +3524,51 @@ app.get('/api/stats', async (c) => {
 // API ROUTES - Password Management
 // ============================================
 
-app.get('/api/users/:id/password', async (c) => {
-  const id = c.req.param('id')
-  const currentUserId = c.req.query('currentUserId')
-  
-  // Solo admin puede ver contraseñas
-  const currentUser = await c.env.DB.prepare(`
-    SELECT role FROM users WHERE id = ?
-  `).bind(currentUserId).first()
-  
-  if (!currentUser || currentUser.role !== 'admin') {
-    return c.json({ error: 'Unauthorized' }, 403)
-  }
-  
-  const user = await c.env.DB.prepare(`
-    SELECT password_hash FROM users WHERE id = ?
-  `).bind(id).first()
-  
-  if (!user) {
-    return c.json({ error: 'User not found' }, 404)
-  }
-  
-  return c.json({ password: user.password_hash })
+// Passwords are stored hashed, so they can no longer be shown. Admins set
+// a new one (or generate one, shown once) instead.
+app.get('/api/users/:id/password', (c) => {
+  return c.json({ error: 'Passwords are stored encrypted and cannot be displayed. Set a new one instead.' }, 410)
 })
 
+// Admin-only (requiredAccess): set a specific new password.
 app.put('/api/users/:id/password', async (c) => {
   const id = c.req.param('id')
-  const { newPassword, currentUserId } = await c.req.json()
-  
-  // Verificar permisos: admin puede cambiar cualquier contraseña, usuario solo la suya
-  const currentUser = await c.env.DB.prepare(`
-    SELECT id, role FROM users WHERE id = ?
-  `).bind(currentUserId).first()
-  
-  if (!currentUser) {
-    return c.json({ error: 'Unauthorized' }, 403)
+  const { newPassword } = await c.req.json()
+  const actor = c.get('user')!
+  const trimmed = String(newPassword || '').trim()
+  if (trimmed.length < 6 || trimmed.includes(' ')) {
+    return c.json({ error: 'Password must be at least 6 characters, without spaces' }, 400)
   }
-  
-  // Si no es admin, solo puede cambiar su propia contraseña
-  if (currentUser.role !== 'admin' && currentUser.id !== parseInt(id)) {
-    return c.json({ error: 'Unauthorized' }, 403)
-  }
-  
-  // En producción, hashear con bcrypt
   await c.env.DB.prepare(`
-    UPDATE users SET password_hash = ? WHERE id = ?
-  `).bind(newPassword, id).run()
-  
-  // Log activity
+    UPDATE users SET password_hash = ?, last_password_change = datetime('now') WHERE id = ?
+  `).bind(await hashPassword(trimmed), id).run()
+  await c.env.DB.prepare(`
+    INSERT INTO password_history (user_id, old_password, new_password, changed_by) VALUES (?, NULL, '[cifrada]', ?)
+  `).bind(id, actor.id).run()
   await c.env.DB.prepare(`
     INSERT INTO activity_log (user_id, action, details) 
     VALUES (?, 'password_change', ?)
-  `).bind(id, JSON.stringify({ changed_by: currentUserId })).run()
+  `).bind(id, JSON.stringify({ changed_by: actor.id })).run()
   
   return c.json({ success: true })
 })
 
+// Admin-only (requiredAccess): generate a random password, returned once.
 app.post('/api/users/:id/reset-password', async (c) => {
   const id = c.req.param('id')
-  const { currentUserId } = await c.req.json()
-  
-  // Solo admin puede resetear contraseñas
-  const currentUser = await c.env.DB.prepare(`
-    SELECT role FROM users WHERE id = ?
-  `).bind(currentUserId).first()
-  
-  if (!currentUser || currentUser.role !== 'admin') {
-    return c.json({ error: 'Unauthorized' }, 403)
-  }
-  
-  // Generar nueva contraseña aleatoria
-  const newPassword = Math.random().toString(36).slice(-12) + Math.random().toString(36).slice(-12).toUpperCase()
+  const actor = c.get('user')!
+  const newPassword = randomPassword()
   
   await c.env.DB.prepare(`
-    UPDATE users SET password_hash = ? WHERE id = ?
-  `).bind(newPassword, id).run()
-  
-  // Log activity
+    UPDATE users SET password_hash = ?, last_password_change = datetime('now') WHERE id = ?
+  `).bind(await hashPassword(newPassword), id).run()
+  await c.env.DB.prepare(`
+    INSERT INTO password_history (user_id, old_password, new_password, changed_by) VALUES (?, NULL, '[cifrada]', ?)
+  `).bind(id, actor.id).run()
   await c.env.DB.prepare(`
     INSERT INTO activity_log (user_id, action, details) 
     VALUES (?, 'password_reset', ?)
-  `).bind(id, JSON.stringify({ reset_by: currentUserId })).run()
+  `).bind(id, JSON.stringify({ reset_by: actor.id })).run()
   
   return c.json({ success: true, newPassword })
 })
@@ -3517,8 +3581,8 @@ app.post('/api/users/:id/reset-password', async (c) => {
 app.get('/api/public/assets', async (c) => {
   const { brand_id, material_type_id, region, search } = c.req.query()
   
-  // Get token from header
-  const token = c.req.header('Authorization')?.replace('Bearer ', '') || c.req.query('token')
+  // The signed-in user, verified by the /api/* session middleware.
+  const sessionUserId = c.get('user')?.id
   
   let userBrandsAccess: number[] = []
   let userRegions: string[] = []
@@ -3526,10 +3590,9 @@ app.get('/api/public/assets', async (c) => {
   let isMarketing = false
 
   // If token exists, get user's brands_access and regions
-  if (token) {
+  if (sessionUserId) {
     try {
-      const decoded = Buffer.from(token, 'base64').toString('utf-8')
-      const [userId] = decoded.split(':')
+      const userId = sessionUserId
 
       const user = await c.env.DB.prepare(`
         SELECT brands_access, region, role FROM users WHERE id = ? AND active = 1
@@ -3717,17 +3780,15 @@ app.get('/api/public/assets', async (c) => {
 // Public brands list
 app.get('/api/public/brands', async (c) => {
   try {
-    // Get token from header or query
-    const token = c.req.header('Authorization')?.replace('Bearer ', '') || c.req.query('token')
+    const sessionUserId = c.get('user')?.id
     
     let userBrandsAccess: number[] = []
     let isAdmin = false
     
     // If token exists, get user's brands_access
-    if (token) {
+    if (sessionUserId) {
       try {
-        const decoded = Buffer.from(token, 'base64').toString('utf-8')
-        const [userId] = decoded.split(':')
+        const userId = sessionUserId
         
         const user = await c.env.DB.prepare(`
           SELECT brands_access, role FROM users WHERE id = ? AND active = 1
@@ -3793,18 +3854,9 @@ app.get('/api/public/material-types', async (c) => {
   return c.json({ materialTypes: result.results || [] })
 })
 
-// Resolves the signed-in catalog user with the same token scheme the other
-// /api/public/* endpoints use (see /api/public/verify-token).
+// The signed-in catalog user (verified by the session middleware).
 async function publicUserFromToken(c: any): Promise<{ id: number } | null> {
-  const token = c.req.header('Authorization')?.replace('Bearer ', '') || c.req.query('token')
-  if (!token) return null
-  try {
-    const [userId] = Buffer.from(token, 'base64').toString('utf-8').split(':')
-    const user = await c.env.DB.prepare('SELECT id FROM users WHERE id = ? AND active = 1').bind(userId).first()
-    return (user as { id: number } | null) || null
-  } catch {
-    return null
-  }
+  return c.get('user') || null
 }
 
 // The signed-in user's own recent downloads and views (v2 catalog
@@ -3926,7 +3978,7 @@ app.get('/admin', (c) => {
       </head>
       <body>
         <div id="app"></div>
-        <script src="/static/app.js?v=29"></script>
+        <script src="/static/app.js?v=30"></script>
       </body>
     </html>
   )
@@ -3934,6 +3986,9 @@ app.get('/admin', (c) => {
 
 // Edit asset page (dedicated page, no modal)
 app.get('/admin/edit-asset/:id', async (c) => {
+  // Staff only: this page embeds the asset's full data server-side.
+  const viewer = await loadSessionUser(c)
+  if (!isStaff(viewer)) return c.redirect('/admin')
   const { generateEditAssetHTML } = await import('./edit-asset-template')
   const assetId = c.req.param('id')
   
@@ -4016,7 +4071,7 @@ app.get('/admin', (c) => {
         <div id="app"></div>
         <script src="https://cdn.jsdelivr.net/npm/axios@1.6.0/dist/axios.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-        <script src="/static/app.js?v=27"></script>
+        <script src="/static/app.js?v=30"></script>
       </body>
     </html>
   )
@@ -4030,10 +4085,14 @@ app.get('/admin', (c) => {
 // Public login endpoint (for catalog users)
 app.post('/api/public/login', async (c) => {
   try {
-    const { email, password } = await c.req.json()
+    const { email, password, remember } = await c.req.json()
     
     if (!email || !password) {
       return c.json({ success: false, message: 'Email y contraseña son requeridos' }, 400)
+    }
+    if (!c.env.SESSION_SECRET) {
+      console.error('SESSION_SECRET is not configured — sign-in disabled')
+      return c.json({ success: false, message: 'El acceso no está disponible ahora mismo' }, 503)
     }
     
     // Find user
@@ -4047,9 +4106,8 @@ app.post('/api/public/login', async (c) => {
       return c.json({ success: false, message: 'Credenciales inválidas' }, 401)
     }
     
-    // Check password (in production, use bcrypt.compare)
-    // For now, we'll check against the stored password_hash
-    if (!user.password_hash || user.password_hash !== password) {
+    // Hashed passwords; legacy plain text is upgraded on a successful login.
+    if (!(await checkPasswordAndUpgrade(c, user, password))) {
       return c.json({ success: false, message: 'Credenciales inválidas' }, 401)
     }
     
@@ -4064,8 +4122,8 @@ app.post('/api/public/login', async (c) => {
       VALUES (?, 'login', ?)
     `).bind(user.id, `User logged in from catalog: ${email}`).run()
     
-    // Generate simple token (base64 encoded user_id:timestamp)
-    const token = Buffer.from(`${user.id}:${Date.now()}`).toString('base64')
+    // Signed session token (also set as an HttpOnly cookie for file links).
+    const token = await startSession(c, user.id as number, remember !== false)
     
     // Parse brands_access if it's a string
     let brandsAccess = []
@@ -4099,19 +4157,18 @@ app.post('/api/public/login', async (c) => {
   }
 })
 
+// Checks a session: the token in the body, or else the Authorization
+// header / session cookie. Old unsigned tokens are rejected, so anyone
+// still holding one simply signs in again.
 app.post('/api/public/verify-token', async (c) => {
   try {
-    const { token } = await c.req.json()
+    const body = await c.req.json().catch(() => ({}))
+    const secret = c.env.SESSION_SECRET
+    if (!secret) return c.json({ valid: false }, 401)
+    let userId: number | null = body?.token ? await verifySessionToken(secret, body.token) : null
+    if (!userId) userId = c.get('user')?.id ?? (await loadSessionUser(c))?.id ?? null
+    if (!userId) return c.json({ valid: false }, 401)
     
-    if (!token) {
-      return c.json({ valid: false }, 401)
-    }
-    
-    // Decode token
-    const decoded = Buffer.from(token, 'base64').toString('utf-8')
-    const [userId] = decoded.split(':')
-    
-    // Verify user still exists and is active
     const user = await c.env.DB.prepare(`
       SELECT id, email, name, role
       FROM users
