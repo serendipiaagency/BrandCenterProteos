@@ -2559,3 +2559,9 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   .vc-card__select { transition: none; }
 }
+/* In select mode the checkbox takes the top-left corner: badges move over. */
+.vc-selecting .vc-card__badges { left: calc(var(--space-3) + 38px); }
+.vc-selecting .vc-toast { bottom: calc(var(--space-6) + 76px); }
+@media (max-width: 640px) {
+  .vc-selecting .vc-toast { bottom: calc(var(--space-6) + 120px); }
+}

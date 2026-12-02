@@ -27,7 +27,7 @@ export const V2CatalogPage: FC<V2CatalogPageProps> = ({ brandFilter, categoryFil
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
         <link href="/static/v2/tokens.css?v=3" rel="stylesheet" />
-        <link href="/static/v2/components.css?v=9" rel="stylesheet" />
+        <link href="/static/v2/components.css?v=10" rel="stylesheet" />
         <style>{`
           .vc-icon { width: 1em; height: 1em; display: inline-block; vertical-align: -0.125em; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; fill: none; }
           .vc-icon--fill { fill: currentColor; stroke: none; }
