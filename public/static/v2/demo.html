@@ -158,6 +158,8 @@
       { id: 3, name: 'reveal', display_name: 'REVEAL', palette: ['#005bc4', '#7fb6ff'] },
       { id: 4, name: 'smartker', display_name: 'SMARTKER', palette: ['#00162e', '#0071f2'] },
       { id: 5, name: 'plus', display_name: 'PLUS', palette: ['#3b414c', '#a3abb8'] },
+      // No materials: must not appear in the filter panel.
+      { id: 6, name: 'fibrorestil', display_name: 'FIBRORESTIL', palette: ['#3b414c', '#a3abb8'] },
     ]
     const DEMO_TYPES = [
       { id: 10, name: 'commercial', display_name: 'Materiales Comerciales' },
@@ -260,11 +262,24 @@
         if (url.startsWith('/api/public/brands')) return delay(350, { data: { brands: DEMO_BRANDS } })
         if (url.startsWith('/api/public/material-types')) return delay(350, { data: { materialTypes: DEMO_TYPES } })
         if (url.startsWith('/api/public/assets')) return delay(700, { data: { assets: DEMO_ASSETS } })
+        if (url.startsWith('/api/public/my-activity')) {
+          return delay(300, { data: {
+            downloads: [[502, 1, 2], [506, 3, 1], [518, 6, 3], [501, 9, 1], [527, 20, 1]].map(([id, age, times]) => ({ asset_id: id, last_at: daysAgo(age), times })),
+            views: [[507, 0], [513, 1], [502, 2], [520, 4], [511, 8]].map(([id, age]) => ({ asset_id: id, last_at: daysAgo(age) })),
+          } })
+        }
+        if (url.startsWith('/api/public/popular-downloads')) {
+          return delay(300, { data: {
+            period: 'month',
+            items: [[500, 48], [506, 41], [502, 33], [513, 29], [509, 24], [517, 19], [520, 16], [511, 12], [504, 9], [528, 6]].map(([id, downloads]) => ({ asset_id: id, downloads })),
+          } })
+        }
         return Promise.reject(new Error('demo: unknown GET ' + url))
       },
       post(url) {
         if (url === '/api/public/verify-token') return delay(150, { data: { valid: true, user: DEMO_USER } })
         if (url === '/api/analytics/track/download') return delay(50, { data: { success: true } })
+        if (url === '/api/analytics/track/view') return delay(50, { data: { success: true } })
         return Promise.reject(new Error('demo: unknown POST ' + url))
       },
     }

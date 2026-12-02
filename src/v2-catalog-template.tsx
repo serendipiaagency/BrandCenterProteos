@@ -27,7 +27,7 @@ export const V2CatalogPage: FC<V2CatalogPageProps> = ({ brandFilter, categoryFil
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
         <link href="/static/v2/tokens.css?v=2" rel="stylesheet" />
-        <link href="/static/v2/components.css?v=3" rel="stylesheet" />
+        <link href="/static/v2/components.css?v=4" rel="stylesheet" />
         <style>{`
           .vc-icon { width: 1em; height: 1em; display: inline-block; vertical-align: -0.125em; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; fill: none; }
           .vc-icon--fill { fill: currentColor; stroke: none; }
@@ -148,7 +148,7 @@ export const V2CatalogPage: FC<V2CatalogPageProps> = ({ brandFilter, categoryFil
             ${categoryFilter ? `window.CATEGORY_FILTER = ${JSON.stringify(categoryFilter)};` : ''}
           `}} />
         )}
-        <script src="/static/v2/catalog-v2.js?v=3"></script>
+        <script src="/static/v2/catalog-v2.js?v=4"></script>
       </body>
     </html>
   )

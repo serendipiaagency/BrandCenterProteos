@@ -3793,6 +3793,62 @@ app.get('/api/public/material-types', async (c) => {
   return c.json({ materialTypes: result.results || [] })
 })
 
+// Resolves the signed-in catalog user with the same token scheme the other
+// /api/public/* endpoints use (see /api/public/verify-token).
+async function publicUserFromToken(c: any): Promise<{ id: number } | null> {
+  const token = c.req.header('Authorization')?.replace('Bearer ', '') || c.req.query('token')
+  if (!token) return null
+  try {
+    const [userId] = Buffer.from(token, 'base64').toString('utf-8').split(':')
+    const user = await c.env.DB.prepare('SELECT id FROM users WHERE id = ? AND active = 1').bind(userId).first()
+    return (user as { id: number } | null) || null
+  } catch {
+    return null
+  }
+}
+
+// The signed-in user's own recent downloads and views (v2 catalog
+// "Tus descargas" / "Vistos recientemente"). Only ever their own events.
+app.get('/api/public/my-activity', async (c) => {
+  const user = await publicUserFromToken(c)
+  if (!user) return c.json({ error: 'Unauthorized' }, 401)
+
+  const recent = (eventType: string) => c.env.DB.prepare(`
+    SELECT asset_id, MAX(timestamp) AS last_at, COUNT(*) AS times
+    FROM analytics_events
+    WHERE user_id = ? AND event_type = ?
+    GROUP BY asset_id
+    ORDER BY last_at DESC
+    LIMIT 30
+  `).bind(user.id, eventType).all()
+
+  const [downloads, views] = await Promise.all([recent('download'), recent('view')])
+  return c.json({ downloads: downloads.results || [], views: views.results || [] })
+})
+
+// Most downloaded assets this calendar month across all users — counts
+// only, no user data. Early in the month (fewer than 4 assets with
+// downloads) it falls back to the last 30 days and says so. The client
+// intersects this with the assets the user can see.
+app.get('/api/public/popular-downloads', async (c) => {
+  const user = await publicUserFromToken(c)
+  if (!user) return c.json({ error: 'Unauthorized' }, 401)
+
+  const top = (since: string) => c.env.DB.prepare(`
+    SELECT asset_id, COUNT(*) AS downloads
+    FROM analytics_events
+    WHERE event_type = 'download' AND timestamp >= ${since}
+    GROUP BY asset_id
+    ORDER BY downloads DESC
+    LIMIT 40
+  `).all()
+
+  const month = await top(`datetime('now', 'start of month')`)
+  if ((month.results || []).length >= 4) return c.json({ period: 'month', items: month.results })
+  const last30 = await top(`datetime('now', '-30 days')`)
+  return c.json({ period: '30d', items: last30.results || [] })
+})
+
 // Public stats
 app.get('/api/public/stats', async (c) => {
   const totalAssets = await c.env.DB.prepare('SELECT COUNT(*) as count FROM assets').first()

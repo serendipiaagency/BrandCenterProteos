@@ -111,16 +111,51 @@ const api = {
     const response = await axios.get(`/api/public/assets?_t=${Date.now()}`, { headers: this.getHeaders() })
     return response.data.assets || []
   },
+  async getMyActivity() {
+    const response = await axios.get(`/api/public/my-activity?_t=${Date.now()}`, { headers: this.getHeaders() })
+    return response.data
+  },
+  async getPopularDownloads() {
+    const response = await axios.get(`/api/public/popular-downloads?_t=${Date.now()}`, { headers: this.getHeaders() })
+    return response.data
+  },
 }
 
 const trackDownload = async (assetId) => {
+  const id = parseInt(assetId, 10)
+  // Show it in "Tus descargas" straight away, without waiting for a refetch.
+  const previous = state.myDownloads.find((d) => Number(d.asset_id) === id)
+  state.myDownloads = [
+    { asset_id: id, last_at: new Date().toISOString(), times: (previous ? Number(previous.times) || 0 : 0) + 1 },
+    ...state.myDownloads.filter((d) => Number(d.asset_id) !== id),
+  ]
+  renderRails()
   try {
     const catalogUser = readJson('catalog_user', {})
     if (!catalogUser.id) return
-    await axios.post('/api/analytics/track/download', { assetId: parseInt(assetId, 10), userId: parseInt(catalogUser.id, 10) })
+    await axios.post('/api/analytics/track/download', { assetId: id, userId: parseInt(catalogUser.id, 10) })
   } catch (error) {
     console.error('❌ Failed to track download:', error)
   }
+}
+
+// Opening a material in quick look counts as a view (same endpoint the
+// shareable /asset/:id page uses), once per material per page load, and
+// adds it to this browser's "Vistos recientemente" immediately.
+const viewedThisSession = new Set()
+function recordView(assetId) {
+  const id = Number(assetId)
+  const list = readJson('v2_recent_views', []).filter((v) => Number(v.asset_id) !== id)
+  list.unshift({ asset_id: id, last_at: new Date().toISOString() })
+  storageSet('v2_recent_views', JSON.stringify(list.slice(0, 30)))
+  if (!viewedThisSession.has(id)) {
+    viewedThisSession.add(id)
+    const catalogUser = readJson('catalog_user', {})
+    if (catalogUser.id) {
+      axios.post('/api/analytics/track/view', { assetId: id, userId: parseInt(catalogUser.id, 10) }).catch(() => {})
+    }
+  }
+  renderRails()
 }
 
 // ---- Small helpers ----
@@ -493,6 +528,9 @@ const state = {
   // Set once the viewer picks a sort themselves; until then a search
   // switches to "Relevancia" and clearing it switches back.
   sortExplicit: false,
+  myDownloads: [], // [{ asset_id, last_at, times }] from /api/public/my-activity
+  serverViews: [], // [{ asset_id, last_at }]
+  popular: { period: 'month', items: [] }, // [{ asset_id, downloads }]
   view: storageGet('v2_view') === 'list' ? 'list' : 'grid',
   selectedBrandIds: new Set(),
   selectedMaterialTypeIds: new Set(),
@@ -545,6 +583,7 @@ function enhanceShell() {
           <div class="vc-skeleton" style="height:14px;width:min(420px,100%);"></div>
         </div>
       </section>
+      <div class="vc-rails" id="rails" hidden></div>
       <div class="vc-toolbar" id="toolbar"></div>
     `
   }
@@ -694,6 +733,129 @@ async function loadInitialData() {
   applyFilters()
 
   if (pendingAssetId && state.assetsById.has(pendingAssetId)) openQuickLook(pendingAssetId)
+  loadActivity()
+}
+
+// Rails data loads after the grid is on screen, so it never delays it.
+async function loadActivity() {
+  const [activity, popular] = await Promise.all([
+    api.getMyActivity().catch(() => null),
+    api.getPopularDownloads().catch(() => null),
+  ])
+  if (activity) {
+    // Keep anything downloaded in the meantime (already added locally).
+    const local = state.myDownloads.filter((d) => !(activity.downloads || []).some((s) => Number(s.asset_id) === Number(d.asset_id)))
+    state.myDownloads = [...local, ...(activity.downloads || [])]
+    state.serverViews = activity.views || []
+  }
+  if (popular) state.popular = { period: popular.period, items: popular.items || [] }
+  renderRails()
+}
+
+// ============================================
+// Rails — "Lo más descargado este mes", "Vistos recientemente" and
+// "Tus descargas". Shown while browsing; hidden as soon as a search or
+// filter is active so results come first.
+// ============================================
+function relativeDay(value) {
+  const time = parseDate(value)
+  if (time === null) return ''
+  const days = Math.floor((Date.now() - time) / 86400000)
+  if (days <= 0) return 'hoy'
+  if (days === 1) return 'ayer'
+  if (days < 7) return `hace ${days} días`
+  if (days < 30) {
+    const weeks = Math.floor(days / 7)
+    return `hace ${weeks} ${weeks === 1 ? 'semana' : 'semanas'}`
+  }
+  return `el ${formatDate(value)}`
+}
+
+// This browser's list is the freshest; the server's covers other devices.
+function recentViewEntries() {
+  const merged = new Map()
+  ;[...state.serverViews, ...readJson('v2_recent_views', [])].forEach((entry) => {
+    const id = Number(entry.asset_id)
+    const time = parseDate(entry.last_at) || 0
+    if (!state.assetsById.has(id)) return
+    if (!merged.has(id) || merged.get(id).time < time) merged.set(id, { id, time, last_at: entry.last_at })
+  })
+  return Array.from(merged.values()).sort((a, b) => b.time - a.time).slice(0, 12)
+}
+
+function railCard(asset, meta, rank) {
+  const src = previewSourceFor(asset)
+  return `
+    <button type="button" class="vc-rail-card" onclick="openQuickLook(${asset.id})" title="${escapeHtml(assetTitle(asset))}">
+      <span class="vc-rail-card__thumb"${src ? '' : ' style="background:var(--brand-50);"'}>
+        ${src ? `<img src="${escapeHtml(src)}" alt="" loading="lazy" />` : icon(isArchiveType(asset.file_type) ? 'icon-archive' : 'icon-file')}
+        ${rank ? `<span class="vc-rail-card__rank">${rank}</span>` : ''}
+        <span class="vc-rail-card__type">${escapeHtml(fileTypeLabel(asset.file_type))}</span>
+      </span>
+      <span class="vc-rail-card__title">${escapeHtml(assetTitle(asset))}</span>
+      <span class="vc-rail-card__meta">${escapeHtml(meta)}</span>
+    </button>
+  `
+}
+
+function railSection(id, title, iconId, cards) {
+  return `
+    <section class="vc-rail" aria-labelledby="rail-title-${id}">
+      <header class="vc-rail__header">
+        <h2 class="vc-rail__title" id="rail-title-${id}">${icon(iconId)} ${escapeHtml(title)}</h2>
+        <div class="vc-rail__nav">
+          <button type="button" class="vc-icon-btn" onclick="scrollRail('${id}', -1)" aria-label="Desplazar a la izquierda">${icon('icon-chevron-left')}</button>
+          <button type="button" class="vc-icon-btn" onclick="scrollRail('${id}', 1)" aria-label="Desplazar a la derecha">${icon('icon-chevron-right')}</button>
+        </div>
+      </header>
+      <div class="vc-rail__track" id="rail-${id}">${cards.join('')}</div>
+    </section>
+  `
+}
+
+function scrollRail(id, direction) {
+  const track = document.getElementById(`rail-${id}`)
+  if (track) track.scrollBy({ left: direction * track.clientWidth * 0.8, behavior: prefersReducedMotion ? 'auto' : 'smooth' })
+}
+
+function renderRails() {
+  const container = document.getElementById('rails')
+  if (!container || !state.loaded) return
+  const browsing = !state.searchTokens.length && !activeFilterEntries().length && !state.newOnly && !state.favoritesOnly
+  if (!browsing) {
+    container.hidden = true
+    return
+  }
+
+  const sections = []
+
+  const popular = state.popular.items
+    .map((item) => ({ asset: state.assetsById.get(Number(item.asset_id)), downloads: Number(item.downloads) || 0 }))
+    .filter((item) => item.asset)
+    .slice(0, 10)
+  if (popular.length) {
+    const month = new Date().toLocaleDateString('es-ES', { month: 'long' })
+    const title = state.popular.period === 'month' ? `Lo más descargado en ${month}` : 'Lo más descargado en los últimos 30 días'
+    sections.push(railSection('popular', title, 'icon-sparkles', popular.map((item, i) => railCard(item.asset, `${item.downloads} ${item.downloads === 1 ? 'descarga' : 'descargas'}`, i + 1))))
+  }
+
+  const views = recentViewEntries()
+  if (views.length) {
+    sections.push(railSection('views', 'Vistos recientemente', 'icon-eye', views.map((v) => railCard(state.assetsById.get(v.id), `Visto ${relativeDay(v.last_at)}`))))
+  }
+
+  const downloads = state.myDownloads
+    .filter((d) => state.assetsById.has(Number(d.asset_id)))
+    .slice(0, 12)
+  if (downloads.length) {
+    sections.push(railSection('downloads', 'Tus descargas', 'icon-download', downloads.map((d) => {
+      const times = Number(d.times) || 1
+      return railCard(state.assetsById.get(Number(d.asset_id)), `Descargado ${relativeDay(d.last_at)}${times > 1 ? ` · ${times} veces` : ''}`)
+    })))
+  }
+
+  container.hidden = sections.length === 0
+  container.innerHTML = sections.join('')
 }
 
 // ============================================
@@ -751,7 +913,7 @@ function renderHero() {
   const user = readJson('catalog_user', {})
   const firstName = String(user.name || '').trim().split(/\s+/)[0]
   const newCount = state.allAssets.filter(isNewAsset).length
-  const lineCount = state.brands.length
+  const lineCount = state.brands.filter((b) => state.allAssets.some((a) => assetBrandIds(a).has(b.id))).length
 
   hero.innerHTML = `
     <div class="vc-hero__intro">
@@ -871,10 +1033,19 @@ function updateViewButtons() {
 // ============================================
 // Filter panel (built once from real data; only classes/badges change afterwards)
 // ============================================
+// Options with no materials the viewer can see are hidden (unless already
+// selected, e.g. from a shared link), and every list is alphabetical,
+// ignoring case and accents ("Pack HA" next to "PLUS", not after "PROTEOS").
+function facetOptions(options, selectedSet, kind) {
+  return options
+    .filter((opt) => opt.count > 0 || selectedSet.has(kind === 'ft' ? opt.id : Number(opt.id)))
+    .sort((a, b) => String(a.label).localeCompare(String(b.label), 'es', { sensitivity: 'base', numeric: true }))
+}
+
 function renderFilterPanel() {
-  renderGroup('options-linea', state.brands.map((b) => ({ id: b.id, label: b.display_name, count: countAssets((a) => assetBrandIds(a).has(b.id)) })), state.selectedBrandIds, 'brand')
-  renderGroup('options-categoria', state.materialTypes.map((mt) => ({ id: mt.id, label: mt.display_name, count: countAssets((a) => a.material_type_id === mt.id) })), state.selectedMaterialTypeIds, 'mt')
-  renderGroup('options-tipo', state.fileTypeFacets, state.selectedFileTypes, 'ft')
+  renderGroup('options-linea', facetOptions(state.brands.map((b) => ({ id: b.id, label: b.display_name, count: countAssets((a) => assetBrandIds(a).has(b.id)) })), state.selectedBrandIds, 'brand'), state.selectedBrandIds, 'brand')
+  renderGroup('options-categoria', facetOptions(state.materialTypes.map((mt) => ({ id: mt.id, label: mt.display_name, count: countAssets((a) => a.material_type_id === mt.id) })), state.selectedMaterialTypeIds, 'mt'), state.selectedMaterialTypeIds, 'mt')
+  renderGroup('options-tipo', facetOptions(state.fileTypeFacets, state.selectedFileTypes, 'ft'), state.selectedFileTypes, 'ft')
   expandGroupsWithSelection()
 }
 
@@ -1373,6 +1544,7 @@ function applyFilters({ animate = false } = {}) {
     renderGrid()
     renderToolbarSummary()
     updateSentinel()
+    renderRails()
   }
   if (animate) withTransition(update)
   else update()
@@ -1549,6 +1721,7 @@ function openQuickLook(assetId) {
   const alreadyOpen = !drawer.hidden && drawer.classList.contains('is-open')
   state.openAssetId = assetId
   clearTimeout(quickLookCloseTimer)
+  recordView(assetId)
 
   if (alreadyOpen) {
     withTransition(() => renderQuickLook(asset))
