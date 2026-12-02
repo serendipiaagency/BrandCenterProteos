@@ -1585,7 +1585,7 @@ function renderHero() {
     .sort((a, b) => b.n - a.n)[0]
   if (topLine && topLine.n) examples.push(topLine.b.display_name)
   const topKind = [...state.fileTypeFacets].filter((f) => f.id !== 'otro').sort((a, b) => b.count - a.count)[1]
-  if (topKind) examples.push(kindName(topKind.id).toLowerCase())
+  if (topKind) examples.push(kindName(topKind.id).replace(/\s*\(.*\)$/, '').toLowerCase())
   const topCategory = state.materialTypes
     .map((mt) => ({ mt, n: countAssets((a) => a.material_type_id === mt.id) }))
     .sort((a, b) => b.n - a.n)[0]
