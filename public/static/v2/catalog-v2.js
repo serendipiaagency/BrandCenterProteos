@@ -4,21 +4,17 @@
 // (checkAuth/catalog_token, /api/public/*, trackDownload) — this file
 // only replaces the front end, not the API or the access-control logic.
 //
-// On top of the filter panel: a personalised hero, sort + grid/list
-// toolbar, shareable URL state, a quick-look drawer per material
-// (preview, metadata, related materials, prev/next), a ⌘K/Ctrl+K
-// command palette, view transitions, skeleton loading and toasts.
+// Header (language, favourites, downloads, quick access/account menu),
+// a hero with the main search box (autocomplete), rails (popular this
+// month, recently viewed, your downloads), the filter panel (product
+// line, category, file kind, content language), sort + grid/list,
+// shareable URL state, a quick-look drawer, a ⌘K/Ctrl+K palette.
+// Interface in Spanish or English (header switch, remembered).
 // ============================================
 
 const NEW_WINDOW_DAYS = 14
 const PAGE_SIZE = 12
-const SORT_OPTIONS = [
-  { id: 'relevance', label: 'Relevancia' },
-  { id: 'recent', label: 'Más recientes' },
-  { id: 'oldest', label: 'Más antiguos' },
-  { id: 'az', label: 'Nombre (A–Z)' },
-  { id: 'size', label: 'Tamaño (mayor primero)' },
-]
+const SORT_IDS = ['relevance', 'recent', 'oldest', 'az', 'size']
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '')
 const prefersReducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
 
@@ -56,6 +52,336 @@ function readJson(key, fallback) {
   }
 }
 
+// ============================================
+// Interface language (ES/EN). Category names come from the database in
+// both languages (material_types.display_name_es / display_name_en).
+// ============================================
+const plural = (n, one, many) => (n === 1 ? one : many)
+const I18N = {
+  es: {
+    dateLocale: 'es-ES',
+    sort_relevance: 'Relevancia',
+    sort_recent: 'Más recientes',
+    sort_oldest: 'Más antiguos',
+    sort_az: 'Nombre (A–Z)',
+    sort_size: 'Tamaño (mayor primero)',
+    favorites: 'Mis favoritos',
+    downloads: 'Mis descargas',
+    quickAccess: 'Accesos rápidos',
+    languageSwitch: 'Idioma de la interfaz',
+    role_admin: 'Administrador',
+    role_marketing: 'Marketing',
+    role_distributor: 'Distribuidor',
+    role_agency: 'Agencia',
+    menuNews: (n) => `Novedades${n ? ` · ${n} en ${NEW_WINDOW_DAYS} días` : ''}`,
+    menuQuickSearch: 'Búsqueda rápida',
+    menuPassword: 'Cambiar contraseña',
+    menuAdmin: 'Panel de administración',
+    menuLogout: 'Cerrar sesión',
+    hello: (name) => (name ? `Hola, ${name}` : 'Hola'),
+    heroSubtitle: (n, lines) => `Tienes acceso a <strong>${n} ${plural(n, 'material', 'materiales')}</strong> de <strong>${lines} ${plural(lines, 'línea', 'líneas')} de producto</strong>.`,
+    heroTry: 'Prueba:',
+    searchPlaceholder: 'Busca por nombre, línea, formato…',
+    loadError: 'No se pudo cargar el catálogo. Comprueba tu conexión e inténtalo de nuevo.',
+    retry: 'Reintentar',
+    popularMonth: (m) => `Lo más descargado en ${m}`,
+    popular30: 'Lo más descargado en los últimos 30 días',
+    recentViews: 'Vistos recientemente',
+    yourDownloads: 'Tus descargas',
+    nDownloads: (n) => `${n} ${plural(n, 'descarga', 'descargas')}`,
+    viewedWhen: (r) => `Visto ${r}`,
+    downloadedWhen: (r, times) => `Descargado ${r}${times > 1 ? ` · ${times} veces` : ''}`,
+    today: 'hoy',
+    yesterday: 'ayer',
+    daysAgo: (n) => `hace ${n} días`,
+    weeksAgo: (n) => `hace ${n} ${plural(n, 'semana', 'semanas')}`,
+    onDate: (d) => `el ${d}`,
+    scrollLeft: 'Desplazar a la izquierda',
+    scrollRight: 'Desplazar a la derecha',
+    sortLabel: 'Ordenar',
+    viewType: 'Tipo de vista',
+    gridView: 'Vista en cuadrícula',
+    listView: 'Vista en lista',
+    shareView: 'Compartir vista',
+    shareViewTitle: 'Copia un enlace con estos filtros',
+    noneMatch: 'Ningún material coincide',
+    showing: (shown, total) => `Mostrando <strong>${shown}</strong> de <strong>${total}</strong> materiales`,
+    totalMaterials: (n) => `<strong>${n}</strong> ${plural(n, 'material', 'materiales')}`,
+    forQuery: (q) => ` para «${q}»`,
+    filters: 'Filtros',
+    results: (n) => `${n} ${plural(n, 'resultado', 'resultados')}`,
+    showFilters: (n) => (n ? `Mostrar filtros (${n})` : 'Mostrar filtros'),
+    toggleFilters: 'Contraer/expandir filtros',
+    clearFilters: 'Limpiar filtros',
+    group_linea: 'Línea de producto',
+    group_categoria: 'Categoría',
+    group_tipo: 'Tipo de archivo',
+    group_idioma: 'Idioma',
+    noMatchIn: (g) => `Sin coincidencias en ${g}.`,
+    noneInGroup: 'No hay materiales accesibles en este grupo.',
+    removeFilter: 'Quitar filtro',
+    onlyNew: 'Solo novedades',
+    onlyFavs: 'Solo favoritos',
+    onlyDownloads: 'Solo mis descargas',
+    clearAll: 'Limpiar todo',
+    noFavsYet: 'Aún no tienes favoritos. Pulsa el corazón de cualquier material para guardarlo aquí.',
+    noDownloadsYet: 'Aún no has descargado ningún material.',
+    noResultsFor: (q, withFilters) => `No hay materiales para «${q}»${withFilters ? ' con los filtros aplicados' : ''}.`,
+    noResults: 'No se encontraron materiales con estos filtros.',
+    didYouMean: (btn) => `¿Quizás querías decir ${btn}?`,
+    searchEverywhere: 'Buscar en todo el catálogo',
+    newBadge: 'Nuevo',
+    quickLook: 'Vista rápida',
+    quickLookAria: (title) => `Vista rápida: ${title}`,
+    favorite: 'Favorito',
+    download: 'Descargar',
+    downloadAria: (title) => `Descargar ${title}`,
+    endOfList: 'Has llegado al final — no hay más materiales que coincidan con estos filtros.',
+    loadingMore: 'Cargando más materiales…',
+    prevMaterial: 'Material anterior',
+    nextMaterial: 'Material siguiente',
+    prevTitle: 'Anterior (←)',
+    nextTitle: 'Siguiente (→)',
+    closeTitle: 'Cerrar (Esc)',
+    closeQuickLook: 'Cerrar vista rápida',
+    position: (i, n) => `${i} de ${n}`,
+    noPreview: (kind, ext) => `${kind} (${ext}) · sin vista previa, descárgalo para abrirlo`,
+    pdfPreview: 'Vista previa del PDF',
+    copyLink: 'Copiar enlace',
+    open: 'Abrir',
+    metaLine: 'Línea de producto',
+    metaCategory: 'Categoría',
+    metaFormat: 'Formato',
+    metaLanguage: 'Idioma',
+    metaPublished: 'Publicado',
+    metaFile: 'Archivo',
+    seeAllOf: (n) => `Ver todo de ${n}`,
+    seeCategory: 'Ver toda la categoría',
+    related: 'Materiales relacionados',
+    quickSearch: 'Búsqueda rápida',
+    palettePlaceholder: 'Busca materiales, líneas, categorías o formatos…',
+    paletteNav: 'navegar',
+    paletteOpen: 'abrir',
+    paletteClose: 'cerrar',
+    paletteQuick: 'Accesos rápidos',
+    paletteNews: (n) => `Novedades de los últimos ${n} días`,
+    nMaterials: (n) => `${n} ${plural(n, 'material', 'materiales')}`,
+    nSaved: (n) => `${n} ${plural(n, 'guardado', 'guardados')}`,
+    nDownloaded: (n) => `${n} ${plural(n, 'descargado', 'descargados')}`,
+    recentUploads: 'Subidos recientemente',
+    paletteGroup_brand: 'Líneas de producto',
+    paletteGroup_mt: 'Categorías',
+    paletteGroup_ft: 'Tipos de archivo',
+    paletteGroup_lang: 'Idiomas',
+    materials: 'Materiales',
+    apply: 'Aplicar',
+    nothingMatches: (q) => `Nada coincide con “${q}”.`,
+    tryHint: 'Prueba con el nombre de una línea, una categoría o un formato (p. ej. “pdf”).',
+    recentSearches: 'Búsquedas recientes',
+    exploreCategory: 'Explora por categoría',
+    suggestions: 'Sugerencias',
+    filterBy: 'Filtrar por',
+    seeResults: (n, q) => (n === 1 ? `Ver el resultado de «${q}»` : `Ver los ${n} resultados de «${q}»`),
+    noResultsShort: (q) => `Sin resultados para «${q}»`,
+    removeRecent: 'Quitar de recientes',
+    suggestAria: 'Sugerencias de búsqueda',
+    kindLabel_brand: 'Línea',
+    kindLabel_mt: 'Categoría',
+    kindLabel_ft: 'Tipo',
+    kindLabel_lang: 'Idioma',
+    removedFav: 'Quitado de favoritos',
+    savedFav: 'Guardado en favoritos',
+    viewLinkCopied: 'Enlace copiado: quien lo abra verá esta misma vista filtrada.',
+    copyFailedAddress: 'No se pudo copiar. Copia la dirección de la barra del navegador.',
+    assetLinkCopied: 'Enlace al material copiado',
+    assetLinkFailed: 'No se pudo copiar el enlace',
+    backToTop: 'Volver arriba',
+    summaryAria: 'Resumen',
+  },
+  en: {
+    dateLocale: 'en-GB',
+    sort_relevance: 'Relevance',
+    sort_recent: 'Newest',
+    sort_oldest: 'Oldest',
+    sort_az: 'Name (A–Z)',
+    sort_size: 'Size (largest first)',
+    favorites: 'My favourites',
+    downloads: 'My downloads',
+    quickAccess: 'Quick access',
+    languageSwitch: 'Interface language',
+    role_admin: 'Administrator',
+    role_marketing: 'Marketing',
+    role_distributor: 'Distributor',
+    role_agency: 'Agency',
+    menuNews: (n) => `What's new${n ? ` · ${n} in ${NEW_WINDOW_DAYS} days` : ''}`,
+    menuQuickSearch: 'Quick search',
+    menuPassword: 'Change password',
+    menuAdmin: 'Admin panel',
+    menuLogout: 'Sign out',
+    hello: (name) => (name ? `Hi, ${name}` : 'Hi'),
+    heroSubtitle: (n, lines) => `You have access to <strong>${n} ${plural(n, 'material', 'materials')}</strong> across <strong>${lines} product ${plural(lines, 'line', 'lines')}</strong>.`,
+    heroTry: 'Try:',
+    searchPlaceholder: 'Search by name, line, format…',
+    loadError: "The catalogue couldn't be loaded. Check your connection and try again.",
+    retry: 'Try again',
+    popularMonth: (m) => `Most downloaded in ${m}`,
+    popular30: 'Most downloaded in the last 30 days',
+    recentViews: 'Recently viewed',
+    yourDownloads: 'Your downloads',
+    nDownloads: (n) => `${n} ${plural(n, 'download', 'downloads')}`,
+    viewedWhen: (r) => `Viewed ${r}`,
+    downloadedWhen: (r, times) => `Downloaded ${r}${times > 1 ? ` · ${times} times` : ''}`,
+    today: 'today',
+    yesterday: 'yesterday',
+    daysAgo: (n) => `${n} days ago`,
+    weeksAgo: (n) => `${n} ${plural(n, 'week', 'weeks')} ago`,
+    onDate: (d) => `on ${d}`,
+    scrollLeft: 'Scroll left',
+    scrollRight: 'Scroll right',
+    sortLabel: 'Sort',
+    viewType: 'View',
+    gridView: 'Grid view',
+    listView: 'List view',
+    shareView: 'Share view',
+    shareViewTitle: 'Copy a link with these filters',
+    noneMatch: 'No materials match',
+    showing: (shown, total) => `Showing <strong>${shown}</strong> of <strong>${total}</strong> materials`,
+    totalMaterials: (n) => `<strong>${n}</strong> ${plural(n, 'material', 'materials')}`,
+    forQuery: (q) => ` for “${q}”`,
+    filters: 'Filters',
+    results: (n) => `${n} ${plural(n, 'result', 'results')}`,
+    showFilters: (n) => (n ? `Show filters (${n})` : 'Show filters'),
+    toggleFilters: 'Collapse/expand filters',
+    clearFilters: 'Clear filters',
+    group_linea: 'Product line',
+    group_categoria: 'Category',
+    group_tipo: 'File type',
+    group_idioma: 'Language',
+    noMatchIn: (g) => `No matches in ${g}.`,
+    noneInGroup: 'No accessible materials in this group.',
+    removeFilter: 'Remove filter',
+    onlyNew: "Only what's new",
+    onlyFavs: 'Only favourites',
+    onlyDownloads: 'Only my downloads',
+    clearAll: 'Clear all',
+    noFavsYet: "You don't have favourites yet. Tap the heart on any material to save it here.",
+    noDownloadsYet: "You haven't downloaded any materials yet.",
+    noResultsFor: (q, withFilters) => `No materials for “${q}”${withFilters ? ' with the current filters' : ''}.`,
+    noResults: 'No materials match these filters.',
+    didYouMean: (btn) => `Did you mean ${btn}?`,
+    searchEverywhere: 'Search the whole catalogue',
+    newBadge: 'New',
+    quickLook: 'Quick look',
+    quickLookAria: (title) => `Quick look: ${title}`,
+    favorite: 'Favourite',
+    download: 'Download',
+    downloadAria: (title) => `Download ${title}`,
+    endOfList: "You've reached the end — no more materials match these filters.",
+    loadingMore: 'Loading more materials…',
+    prevMaterial: 'Previous material',
+    nextMaterial: 'Next material',
+    prevTitle: 'Previous (←)',
+    nextTitle: 'Next (→)',
+    closeTitle: 'Close (Esc)',
+    closeQuickLook: 'Close quick look',
+    position: (i, n) => `${i} of ${n}`,
+    noPreview: (kind, ext) => `${kind} (${ext}) · no preview, download it to open it`,
+    pdfPreview: 'PDF preview',
+    copyLink: 'Copy link',
+    open: 'Open',
+    metaLine: 'Product line',
+    metaCategory: 'Category',
+    metaFormat: 'Format',
+    metaLanguage: 'Language',
+    metaPublished: 'Published',
+    metaFile: 'File',
+    seeAllOf: (n) => `See everything in ${n}`,
+    seeCategory: 'See the whole category',
+    related: 'Related materials',
+    quickSearch: 'Quick search',
+    palettePlaceholder: 'Search materials, lines, categories or formats…',
+    paletteNav: 'navigate',
+    paletteOpen: 'open',
+    paletteClose: 'close',
+    paletteQuick: 'Quick access',
+    paletteNews: (n) => `New in the last ${n} days`,
+    nMaterials: (n) => `${n} ${plural(n, 'material', 'materials')}`,
+    nSaved: (n) => `${n} saved`,
+    nDownloaded: (n) => `${n} downloaded`,
+    recentUploads: 'Recently uploaded',
+    paletteGroup_brand: 'Product lines',
+    paletteGroup_mt: 'Categories',
+    paletteGroup_ft: 'File types',
+    paletteGroup_lang: 'Languages',
+    materials: 'Materials',
+    apply: 'Apply',
+    nothingMatches: (q) => `Nothing matches “${q}”.`,
+    tryHint: 'Try a product line, a category or a format (e.g. “pdf”).',
+    recentSearches: 'Recent searches',
+    exploreCategory: 'Browse by category',
+    suggestions: 'Suggestions',
+    filterBy: 'Filter by',
+    seeResults: (n, q) => (n === 1 ? `See the result for “${q}”` : `See all ${n} results for “${q}”`),
+    noResultsShort: (q) => `No results for “${q}”`,
+    removeRecent: 'Remove from recent',
+    suggestAria: 'Search suggestions',
+    kindLabel_brand: 'Line',
+    kindLabel_mt: 'Category',
+    kindLabel_ft: 'Type',
+    kindLabel_lang: 'Language',
+    removedFav: 'Removed from favourites',
+    savedFav: 'Saved to favourites',
+    viewLinkCopied: 'Link copied: anyone who opens it will see this same filtered view.',
+    copyFailedAddress: "Couldn't copy. Copy the address from the browser bar.",
+    assetLinkCopied: 'Link to the material copied',
+    assetLinkFailed: "Couldn't copy the link",
+    backToTop: 'Back to top',
+    summaryAria: 'Summary',
+  },
+}
+
+function initialLanguage() {
+  const saved = storageGet('v2_lang')
+  if (saved === 'es' || saved === 'en') return saved
+  const user = readJson('catalog_user', {})
+  if (String(user.language || '').toUpperCase().startsWith('EN')) return 'en'
+  return 'es'
+}
+
+function t(key, ...args) {
+  const value = I18N[state.lang][key] ?? I18N.es[key]
+  return typeof value === 'function' ? value(...args) : value ?? key
+}
+
+// Content languages stored on assets.language (ESP / ENG / POR today).
+const LANGUAGE_NAMES = {
+  ESP: { es: 'Español', en: 'Spanish', short: 'ES' },
+  ENG: { es: 'Inglés', en: 'English', short: 'EN' },
+  POR: { es: 'Portugués', en: 'Portuguese', short: 'PT' },
+  FRA: { es: 'Francés', en: 'French', short: 'FR' },
+  ITA: { es: 'Italiano', en: 'Italian', short: 'IT' },
+  DEU: { es: 'Alemán', en: 'German', short: 'DE' },
+  ARA: { es: 'Árabe', en: 'Arabic', short: 'AR' },
+  RUS: { es: 'Ruso', en: 'Russian', short: 'RU' },
+  POL: { es: 'Polaco', en: 'Polish', short: 'PL' },
+  UKR: { es: 'Ucraniano', en: 'Ukrainian', short: 'UK' },
+  TUR: { es: 'Turco', en: 'Turkish', short: 'TR' },
+  ZHO: { es: 'Chino', en: 'Chinese', short: 'ZH' },
+}
+const LANGUAGE_ALIASES = { ES: 'ESP', SPA: 'ESP', EN: 'ENG', PT: 'POR', FR: 'FRA', FRE: 'FRA', IT: 'ITA', DE: 'DEU', GER: 'DEU', AR: 'ARA', RU: 'RUS', PL: 'POL', UK: 'UKR', TR: 'TUR', ZH: 'ZHO', CHI: 'ZHO' }
+
+function assetLanguage(asset) {
+  const raw = String(asset.language || '').trim().toUpperCase()
+  if (!raw) return ''
+  return LANGUAGE_ALIASES[raw] || raw
+}
+function languageName(code, lang = state.lang) {
+  return LANGUAGE_NAMES[code] ? LANGUAGE_NAMES[code][lang] : code
+}
+function languageShort(code) {
+  return LANGUAGE_NAMES[code] ? LANGUAGE_NAMES[code].short : code.slice(0, 2)
+}
+
 // ---- Auth (identical mechanism to catalog.js) ----
 const checkAuth = async () => {
   const token = storageGet('catalog_token')
@@ -76,13 +402,21 @@ const checkAuth = async () => {
       return false
     }
     if (response.data.user) {
-      storageSet('catalog_user', JSON.stringify(response.data.user), { alsoSession: true })
+      // Keep fields only the login response carries (country, language…).
+      const merged = { ...readJson('catalog_user', {}), ...response.data.user }
+      storageSet('catalog_user', JSON.stringify(merged), { alsoSession: true })
     }
     return true
   } catch (error) {
     window.location.href = loginUrl
     return false
   }
+}
+
+function logout() {
+  storageRemove('catalog_token')
+  storageRemove('catalog_user')
+  window.location.href = '/login'
 }
 
 // ---- API (same endpoints/headers as catalog.js's `api` object) ----
@@ -129,6 +463,7 @@ const trackDownload = async (assetId) => {
     { asset_id: id, last_at: new Date().toISOString(), times: (previous ? Number(previous.times) || 0 : 0) + 1 },
     ...state.myDownloads.filter((d) => Number(d.asset_id) !== id),
   ]
+  updateHeaderBadges()
   renderRails()
   try {
     const catalogUser = readJson('catalog_user', {})
@@ -162,22 +497,23 @@ function recordView(assetId) {
 function normalizeFileType(fileType) {
   return (fileType || '').toLowerCase()
 }
+
 // ---- File kinds: what a file IS for the person downloading it, not its
 // MIME type. Stored types are raw MIME strings ("application/vnd.
 // openxmlformats-officedocument.presentationml.presentation"), sometimes
 // empty (.psb), and the same format can arrive under two MIME types (zip),
 // so the kind comes from the file's extension first, MIME second. ----
 const FILE_KINDS = [
-  { id: 'video', label: 'Vídeo', short: 'VÍDEO', icon: 'icon-k-video', color: '#2563eb', exts: ['mp4', 'mov', 'm4v', 'webm', 'avi', 'mkv', 'wmv'] },
-  { id: 'imagen', label: 'Imagen', short: 'IMAGEN', icon: 'icon-k-image', color: '#7c3aed', exts: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'tif', 'tiff', 'bmp'] },
-  { id: 'pdf', label: 'PDF', short: 'PDF', icon: 'icon-k-pdf', color: '#dc2626', exts: ['pdf'] },
-  { id: 'presentacion', label: 'Presentación', short: 'PRESENT.', icon: 'icon-k-slides', color: '#ea580c', exts: ['ppt', 'pptx', 'pps', 'ppsx', 'key', 'odp'] },
-  { id: 'documento', label: 'Documento de texto', short: 'DOC', icon: 'icon-k-doc', color: '#0369a1', exts: ['doc', 'docx', 'odt', 'rtf', 'txt', 'pages'] },
-  { id: 'hoja', label: 'Hoja de cálculo', short: 'HOJA', icon: 'icon-k-sheet', color: '#15803d', exts: ['xls', 'xlsx', 'csv', 'ods', 'numbers'] },
-  { id: 'diseno', label: 'Archivo de diseño', short: 'DISEÑO', icon: 'icon-k-design', color: '#db2777', exts: ['ai', 'eps', 'psd', 'psb', 'indd', 'idml', 'svg', 'cdr', 'sketch', 'fig'] },
-  { id: 'comprimido', label: 'Comprimido (ZIP)', short: 'ZIP', icon: 'icon-archive', color: '#b45309', exts: ['zip', 'rar', '7z', 'tar', 'gz'] },
-  { id: 'audio', label: 'Audio', short: 'AUDIO', icon: 'icon-k-audio', color: '#0f766e', exts: ['mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac'] },
-  { id: 'otro', label: 'Otros formatos', short: 'ARCHIVO', icon: 'icon-file', color: '#64748b', exts: [] },
+  { id: 'video', label: { es: 'Vídeo', en: 'Video' }, short: { es: 'VÍDEO', en: 'VIDEO' }, icon: 'icon-k-video', color: '#2563eb', exts: ['mp4', 'mov', 'm4v', 'webm', 'avi', 'mkv', 'wmv'] },
+  { id: 'imagen', label: { es: 'Imagen', en: 'Image' }, short: { es: 'IMAGEN', en: 'IMAGE' }, icon: 'icon-k-image', color: '#7c3aed', exts: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'tif', 'tiff', 'bmp'] },
+  { id: 'pdf', label: { es: 'PDF', en: 'PDF' }, short: { es: 'PDF', en: 'PDF' }, icon: 'icon-k-pdf', color: '#dc2626', exts: ['pdf'] },
+  { id: 'presentacion', label: { es: 'Presentación', en: 'Presentation' }, short: { es: 'PRESENT.', en: 'SLIDES' }, icon: 'icon-k-slides', color: '#ea580c', exts: ['ppt', 'pptx', 'pps', 'ppsx', 'key', 'odp'] },
+  { id: 'documento', label: { es: 'Documento de texto', en: 'Text document' }, short: { es: 'DOC', en: 'DOC' }, icon: 'icon-k-doc', color: '#0369a1', exts: ['doc', 'docx', 'odt', 'rtf', 'txt', 'pages'] },
+  { id: 'hoja', label: { es: 'Hoja de cálculo', en: 'Spreadsheet' }, short: { es: 'HOJA', en: 'SHEET' }, icon: 'icon-k-sheet', color: '#15803d', exts: ['xls', 'xlsx', 'csv', 'ods', 'numbers'] },
+  { id: 'diseno', label: { es: 'Archivo de diseño', en: 'Design file' }, short: { es: 'DISEÑO', en: 'DESIGN' }, icon: 'icon-k-design', color: '#db2777', exts: ['ai', 'eps', 'psd', 'psb', 'indd', 'idml', 'svg', 'cdr', 'sketch', 'fig'] },
+  { id: 'comprimido', label: { es: 'Comprimido (ZIP)', en: 'Compressed (ZIP)' }, short: { es: 'ZIP', en: 'ZIP' }, icon: 'icon-archive', color: '#b45309', exts: ['zip', 'rar', '7z', 'tar', 'gz'] },
+  { id: 'audio', label: { es: 'Audio', en: 'Audio' }, short: { es: 'AUDIO', en: 'AUDIO' }, icon: 'icon-k-audio', color: '#0f766e', exts: ['mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac'] },
+  { id: 'otro', label: { es: 'Otros formatos', en: 'Other formats' }, short: { es: 'ARCHIVO', en: 'FILE' }, icon: 'icon-file', color: '#64748b', exts: [] },
 ]
 const FILE_KIND_BY_ID = new Map(FILE_KINDS.map((k) => [k.id, k]))
 const EXT_TO_KIND = new Map()
@@ -225,9 +561,18 @@ function fileInfo(asset) {
                       : 'otro'
   }
   const def = FILE_KIND_BY_ID.get(kind)
-  const info = { ext, extLabel: ext ? ext.toUpperCase() : def.short, kind, kindLabel: def.label, icon: def.icon, color: def.color }
+  const info = { ext, kind, icon: def.icon, color: def.color }
   fileInfoCache.set(cacheKey, info)
   return info
+}
+function kindName(kindId, lang = state.lang) {
+  const def = FILE_KIND_BY_ID.get(kindId)
+  return def ? def.label[lang] : kindId
+}
+// Badge text: the real extension ("PPTX", "PSB"); the kind if there's none.
+function extLabel(asset) {
+  const info = fileInfo(asset)
+  return info.ext ? info.ext.toUpperCase() : FILE_KIND_BY_ID.get(info.kind).short[state.lang]
 }
 
 // Placeholder for materials with no preview: the kind's icon in its colour.
@@ -271,7 +616,7 @@ function parseDate(value) {
 function formatDate(value) {
   const time = parseDate(value)
   if (time === null) return '—'
-  return new Date(time).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })
+  return new Date(time).toLocaleDateString(t('dateLocale'), { day: 'numeric', month: 'short', year: 'numeric' })
 }
 function isNewAsset(asset) {
   const time = parseDate(asset.created_at)
@@ -314,6 +659,11 @@ function highlightTokens(text, tokens) {
 function assetTitle(asset) {
   return asset.title || asset.original_filename || `Material ${asset.id}`
 }
+// Category name in the interface language (display_name is the English one).
+function mtName(mt, lang = state.lang) {
+  if (!mt) return ''
+  return lang === 'es' ? (mt.display_name_es || mt.display_name) : (mt.display_name || mt.display_name_es)
+}
 function withTransition(update) {
   if (document.startViewTransition && !prefersReducedMotion) {
     document.startViewTransition(update)
@@ -335,6 +685,11 @@ const EXTRA_ICONS = {
   'icon-eye': '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
   'icon-clock': '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
   'icon-return': '<polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/>',
+  'icon-globe': '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
+  'icon-bolt': '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+  'icon-key': '<circle cx="7.5" cy="15.5" r="5.5"/><path d="M21 2l-9.6 9.6"/><path d="M15.5 7.5l3 3L22 7l-3-3"/>',
+  'icon-logout': '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
+  'icon-dashboard': '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
   // File kinds
   'icon-k-video': '<rect x="2" y="5" width="20" height="14" rx="2"/><polygon points="10 9 15 12 10 15 10 9"/>',
   'icon-k-image': '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>',
@@ -360,10 +715,11 @@ function ensureIcons() {
 const icon = (id, extraClass = '') => `<svg class="vc-icon ${extraClass}" aria-hidden="true"><use href="#${id}"></use></svg>`
 
 // ============================================
-// Search engine — shared by the panel search box, its autocomplete and
+// Search engine — shared by the main search box, its autocomplete and
 // the command palette. Every word typed must match (AND), in any order,
-// accent-insensitive, against the title, the product lines, category,
-// format and labels, the file name and the description, with:
+// accent-insensitive, against the title, the product lines, category
+// (ES and EN), file kind and extension, content language, labels, the
+// file name and the description, with:
 //   - prefix matching while typing ("velu" → VELURIA),
 //   - typo tolerance (1 typo from 4 letters, 2 from 8: "reveql" → REVEAL),
 //   - ES/EN synonyms ("logo" ↔ "logotipo", "imagen" → jpg/png, "rrss" → redes),
@@ -373,17 +729,18 @@ const SYNONYM_GROUPS = [
   ['video', 'videos', 'mp4', 'mov', 'clip'],
   ['imagen', 'imagenes', 'image', 'images', 'foto', 'fotos', 'jpg', 'jpeg', 'png', 'webp'],
   ['logo', 'logos', 'logotipo', 'logotipos'],
-  ['diseno', 'editable', 'editables', 'photoshop', 'psd', 'psb', 'illustrator', 'ai', 'eps', 'indesign', 'indd', 'vector', 'vectorial', 'svg'],
+  ['diseno', 'design', 'editable', 'editables', 'photoshop', 'psd', 'psb', 'illustrator', 'ai', 'eps', 'indesign', 'indd', 'vector', 'vectorial', 'svg'],
   ['redes', 'rrss', 'social', 'sociales', 'instagram', 'post', 'posts', 'stories', 'carrusel'],
   ['catalogo', 'catalogos', 'catalog', 'catalogue'],
   ['diptico', 'dipticos', 'triptico', 'tripticos', 'folleto', 'folletos', 'brochure', 'leaflet', 'flyer'],
   ['ficha', 'fichas', 'datasheet'],
-  ['presentacion', 'presentaciones', 'presentation', 'pptx', 'ppt', 'deck'],
+  ['presentacion', 'presentaciones', 'presentation', 'pptx', 'ppt', 'deck', 'slides'],
   ['formacion', 'training', 'guia', 'guide', 'manual'],
   ['packshot', 'packshots', 'bodegon'],
   ['comprimido', 'zip', 'rar', 'pack'],
   ['es', 'esp', 'espanol', 'spanish', 'castellano'],
   ['en', 'eng', 'ingles', 'english'],
+  ['pt', 'por', 'portugues', 'portuguese'],
 ]
 const SYNONYMS = new Map()
 SYNONYM_GROUPS.forEach((group) => group.forEach((word) => SYNONYMS.set(word, group)))
@@ -450,15 +807,25 @@ function matchField(token, words, fuzzy = true) {
   return best
 }
 
+// Indexed in BOTH interface languages, so a search works whichever one
+// the viewer is using ("presentation" and "presentación" both match).
 function buildSearchIndex() {
   state.searchIndex = new Map()
   state.allAssets.forEach((asset) => {
     const lines = Array.from(assetBrandIds(asset)).map((id) => state.brandsById.get(id)?.display_name).filter(Boolean)
     const materialType = state.materialTypesById.get(asset.material_type_id)
+    const info = fileInfo(asset)
+    const langCode = assetLanguage(asset)
     const labels = (asset.labels || []).map((l) => l.name)
     state.searchIndex.set(asset.id, {
       title: tokenize(assetTitle(asset)),
-      meta: tokenize([...lines, materialType?.display_name, fileInfo(asset).kindLabel, fileInfo(asset).ext, asset.language, ...labels].filter(Boolean).join(' ')),
+      meta: tokenize([
+        ...lines,
+        mtName(materialType, 'es'), mtName(materialType, 'en'),
+        kindName(info.kind, 'es'), kindName(info.kind, 'en'), info.ext,
+        langCode, langCode && languageName(langCode, 'es'), langCode && languageName(langCode, 'en'),
+        ...labels,
+      ].filter(Boolean).join(' ')),
       extra: tokenize(`${asset.original_filename || ''} ${asset.description || ''}`),
       titleNorm: normalizeText(assetTitle(asset)),
     })
@@ -480,7 +847,10 @@ function buildVocabulary() {
   }
   state.allAssets.forEach((a) => add(assetTitle(a), 1))
   state.brands.forEach((b) => add(b.display_name, 6))
-  state.materialTypes.forEach((mt) => add(mt.display_name, 6))
+  state.materialTypes.forEach((mt) => {
+    add(mtName(mt, 'es'), 6)
+    add(mtName(mt, 'en'), 6)
+  })
   state.vocabulary = Array.from(freq.entries()).sort((a, b) => b[1] - a[1]).map(([word]) => word)
   state.vocabularySet = new Set(state.vocabulary)
   state.vocabSurface = surface
@@ -519,16 +889,17 @@ function scoreAsset(asset, tokens, rawNorm) {
 function filterSuggestions(tokens) {
   if (!tokens.length) return []
   const out = []
-  const consider = (kind, id, label, count, kindLabel, iconId) => {
+  const consider = (kind, id, label, count, iconId, extraWords = '') => {
     if (!count) return
-    const words = tokenize(label)
+    const words = tokenize(`${label} ${extraWords}`)
     let score = 0
     for (const token of tokens) score += matchField(token, words, true)
-    if (score > 0) out.push({ kind, id, label, count, kindLabel, icon: iconId, score })
+    if (score > 0) out.push({ kind, id, label, count, icon: iconId, score })
   }
-  state.brands.forEach((b) => consider('brand', b.id, b.display_name, countAssets((a) => assetBrandIds(a).has(b.id)), 'Línea', 'icon-tag'))
-  state.materialTypes.forEach((mt) => consider('mt', mt.id, mt.display_name, countAssets((a) => a.material_type_id === mt.id), 'Categoría', 'icon-layers'))
-  state.fileTypeFacets.forEach((f) => consider('ft', f.id, f.label, f.count, 'Tipo', f.icon))
+  state.brands.forEach((b) => consider('brand', b.id, b.display_name, countAssets((a) => assetBrandIds(a).has(b.id)), 'icon-tag'))
+  state.materialTypes.forEach((mt) => consider('mt', mt.id, mtName(mt), countAssets((a) => a.material_type_id === mt.id), 'icon-layers', `${mtName(mt, 'es')} ${mtName(mt, 'en')}`))
+  state.fileTypeFacets.forEach((f) => consider('ft', f.id, kindName(f.id), f.count, f.icon, `${kindName(f.id, 'es')} ${kindName(f.id, 'en')} ${f.hint}`))
+  state.languageFacets.forEach((f) => consider('lang', f.id, languageName(f.id), f.count, 'icon-globe', `${languageName(f.id, 'es')} ${languageName(f.id, 'en')}`))
   return out.sort((a, b) => b.score - a.score || b.count - a.count)
 }
 
@@ -584,12 +955,14 @@ function completionsFor(raw) {
 
 // ---- State ----
 const state = {
+  lang: 'es',
   loaded: false,
   brands: [],
   brandsById: new Map(),
   materialTypes: [],
   materialTypesById: new Map(),
-  fileTypeFacets: [], // [{ id: 'pdf', label: 'PDF', count }]
+  fileTypeFacets: [], // [{ id: 'pdf', count, icon, color, hint }]
+  languageFacets: [], // [{ id: 'ESP', count }]
   allAssets: [],
   assetsById: new Map(),
   filtered: [],
@@ -612,98 +985,81 @@ const state = {
   selectedBrandIds: new Set(),
   selectedMaterialTypeIds: new Set(),
   selectedFileTypes: new Set(),
+  selectedLanguages: new Set(),
   favoritesOnly: false,
+  downloadsOnly: false,
   newOnly: false,
   openAssetId: null,
   // Favorites are NOT a backend feature today (no favorites table/endpoint)
   // — stored per browser only until the real feature is built.
   favorites: new Set(readJson('v2_favorites', [])),
 }
+state.lang = initialLanguage()
 
 // ============================================
-// Shell: hero, toolbar, overlays — injected once so the server template
-// (src/v2-catalog-template.tsx) and the demo page share one implementation.
+// Shell: header actions, hero, toolbar, language filter group and the
+// overlays — injected so the server template (src/v2-catalog-template.tsx)
+// and the demo page share one implementation.
 // ============================================
+const FILTER_GROUPS = [
+  { id: 'group-linea', options: 'options-linea', badge: 'badge-linea', kind: 'brand', label: 'group_linea' },
+  { id: 'group-categoria', options: 'options-categoria', badge: 'badge-categoria', kind: 'mt', label: 'group_categoria' },
+  { id: 'group-tipo', options: 'options-tipo', badge: 'badge-tipo', kind: 'ft', label: 'group_tipo' },
+  { id: 'group-idioma', options: 'options-idioma', badge: 'badge-idioma', kind: 'lang', label: 'group_idioma' },
+]
+const GROUP_FOR_KIND = Object.fromEntries(FILTER_GROUPS.map((g) => [g.kind, g.id]))
+
 function enhanceShell() {
   ensureIcons()
+  document.documentElement.lang = state.lang
 
-  const favButton = document.getElementById('favorites-toggle')
-  if (favButton && !document.getElementById('palette-trigger')) {
-    favButton.style.marginLeft = '0'
-    favButton.setAttribute('aria-pressed', 'false')
-    favButton.setAttribute('aria-label', 'Mis favoritos')
-    // Wrap the bare text node so the label can collapse to icon-only on phones.
-    Array.from(favButton.childNodes)
-      .filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim())
-      .forEach((node) => {
-        const span = document.createElement('span')
-        span.className = 'vc-header-fav__label'
-        span.textContent = node.textContent.trim()
-        node.replaceWith(span)
-      })
-    favButton.insertAdjacentHTML('beforebegin', `
-      <button type="button" class="vc-header-search" id="palette-trigger" onclick="openPalette()" aria-label="Búsqueda rápida">
-        ${icon('icon-search')}
-        <span class="vc-header-search__label">Busca cualquier material…</span>
-        <span class="vc-header-search__keys"><kbd>${IS_MAC ? '⌘' : 'Ctrl'}</kbd><kbd>K</kbd></span>
-      </button>
-    `)
+  // Header: logo + a single actions area rebuilt by renderHeaderBar().
+  const headerInner = document.querySelector('.vc-header__inner')
+  if (headerInner && !document.getElementById('header-actions')) {
+    document.getElementById('favorites-toggle')?.remove()
+    headerInner.insertAdjacentHTML('beforeend', '<div class="vc-header__actions" id="header-actions"></div>')
   }
 
   const title = document.querySelector('.vc-section-title')
   if (title) {
     title.outerHTML = `
-      <section class="vc-hero" id="hero" aria-label="Resumen">
+      <section class="vc-hero" id="hero">
         <div class="vc-hero__intro">
-          <div class="vc-skeleton" style="height:14px;width:140px;margin-bottom:12px;"></div>
           <div class="vc-skeleton" style="height:30px;width:220px;margin-bottom:12px;"></div>
           <div class="vc-skeleton" style="height:14px;width:min(420px,100%);"></div>
         </div>
+        <div class="vc-hero__search" id="hero-search"></div>
       </section>
       <div class="vc-rails" id="rails" hidden></div>
       <div class="vc-toolbar" id="toolbar"></div>
     `
   }
 
-  document.body.insertAdjacentHTML('beforeend', `
-    <div class="vc-drawer" id="quicklook" hidden>
-      <div class="vc-drawer__backdrop" onclick="closeQuickLook()"></div>
-      <aside class="vc-drawer__panel" role="dialog" aria-modal="true" aria-labelledby="ql-title">
-        <header class="vc-drawer__header">
-          <div class="vc-drawer__nav" id="ql-nav">
-            <button type="button" class="vc-icon-btn" onclick="stepQuickLook(-1)" title="Anterior (←)" aria-label="Material anterior">${icon('icon-chevron-left')}</button>
-            <span id="ql-position"></span>
-            <button type="button" class="vc-icon-btn" onclick="stepQuickLook(1)" title="Siguiente (→)" aria-label="Material siguiente">${icon('icon-chevron-right')}</button>
-          </div>
-          <button type="button" class="vc-icon-btn" id="ql-close" onclick="closeQuickLook()" title="Cerrar (Esc)" aria-label="Cerrar vista rápida">${icon('icon-close')}</button>
-        </header>
-        <div class="vc-drawer__body" id="ql-body"></div>
-      </aside>
-    </div>
+  // The search box lives in the hero now, not in the filter panel.
+  const searchBlock = document.querySelector('.vc-filters__search')
+  if (searchBlock) document.getElementById('hero-search')?.appendChild(searchBlock)
 
-    <div class="vc-palette" id="palette" hidden>
-      <div class="vc-palette__backdrop" onclick="closePalette()"></div>
-      <div class="vc-palette__dialog" role="dialog" aria-modal="true" aria-label="Búsqueda rápida">
-        <div class="vc-palette__input-wrap">
-          ${icon('icon-search')}
-          <input type="text" id="palette-input" placeholder="Busca materiales, líneas, categorías o formatos…" autocomplete="off"
-                 role="combobox" aria-expanded="true" aria-controls="palette-results"
-                 oninput="renderPaletteResults()" onkeydown="onPaletteKeydown(event)" />
-          <kbd>Esc</kbd>
+  // "Idioma" filter group, same markup as the template's other groups.
+  if (!document.getElementById('group-idioma')) {
+    document.getElementById('group-tipo')?.insertAdjacentHTML('afterend', `
+      <div class="vc-filter-group is-collapsed" id="group-idioma">
+        <div class="vc-filter-group__label" role="button" tabindex="0" aria-expanded="false" onclick="toggleFilterGroup('group-idioma')" onkeydown="if(event.key==='Enter'){toggleFilterGroup('group-idioma')}">
+          ${icon('icon-globe')} <span class="vc-filter-group__name"></span>
+          <span class="vc-filter-group__label-trailing">
+            <span class="vc-filter-group__active-badge" id="badge-idioma"></span>
+            ${icon('icon-chevron-down', 'vc-filter-group__toggle-icon')}
+          </span>
         </div>
-        <div class="vc-palette__results" id="palette-results" role="listbox"></div>
-        <footer class="vc-palette__footer">
-          <span><kbd>↑</kbd><kbd>↓</kbd> navegar</span>
-          <span><kbd>↵</kbd> abrir</span>
-          <span><kbd>Esc</kbd> cerrar</span>
-        </footer>
+        <div class="vc-filter-group__options" id="options-idioma"></div>
+        <div class="vc-filter-group__no-match"></div>
       </div>
-    </div>
+    `)
+  }
 
-    <div class="vc-toast" id="toast" role="status" aria-live="polite"></div>
-    <button type="button" class="vc-back-to-top" id="back-to-top" onclick="window.scrollTo({ top: 0, behavior: prefersReducedMotion ? 'auto' : 'smooth' })" aria-label="Volver arriba">${icon('icon-arrow-up')}</button>
-  `)
+  document.body.insertAdjacentHTML('beforeend', overlaysMarkup())
 
+  translateStatic()
+  renderHeaderBar()
   applyViewClass()
   renderSkeletonGrid()
   bindSearchBox()
@@ -720,6 +1076,214 @@ function enhanceShell() {
     document.getElementById('back-to-top').classList.toggle('is-visible', window.scrollY > 900)
   }, { passive: true })
   document.addEventListener('keydown', onGlobalKeydown)
+  document.addEventListener('click', (event) => {
+    if (!event.target.closest('.vc-menu')) closeAccountMenu()
+  })
+}
+
+function overlaysMarkup() {
+  return `
+    <div class="vc-drawer" id="quicklook" hidden>
+      <div class="vc-drawer__backdrop" onclick="closeQuickLook()"></div>
+      <aside class="vc-drawer__panel" role="dialog" aria-modal="true" aria-labelledby="ql-title">
+        <header class="vc-drawer__header">
+          <div class="vc-drawer__nav" id="ql-nav">
+            <button type="button" class="vc-icon-btn" onclick="stepQuickLook(-1)" title="${escapeHtml(t('prevTitle'))}" aria-label="${escapeHtml(t('prevMaterial'))}">${icon('icon-chevron-left')}</button>
+            <span id="ql-position"></span>
+            <button type="button" class="vc-icon-btn" onclick="stepQuickLook(1)" title="${escapeHtml(t('nextTitle'))}" aria-label="${escapeHtml(t('nextMaterial'))}">${icon('icon-chevron-right')}</button>
+          </div>
+          <button type="button" class="vc-icon-btn" id="ql-close" onclick="closeQuickLook()" title="${escapeHtml(t('closeTitle'))}" aria-label="${escapeHtml(t('closeQuickLook'))}">${icon('icon-close')}</button>
+        </header>
+        <div class="vc-drawer__body" id="ql-body"></div>
+      </aside>
+    </div>
+
+    <div class="vc-palette" id="palette" hidden>
+      <div class="vc-palette__backdrop" onclick="closePalette()"></div>
+      <div class="vc-palette__dialog" role="dialog" aria-modal="true" aria-label="${escapeHtml(t('quickSearch'))}">
+        <div class="vc-palette__input-wrap">
+          ${icon('icon-search')}
+          <input type="text" id="palette-input" placeholder="${escapeHtml(t('palettePlaceholder'))}" autocomplete="off"
+                 role="combobox" aria-expanded="true" aria-controls="palette-results"
+                 oninput="renderPaletteResults()" onkeydown="onPaletteKeydown(event)" />
+          <kbd>Esc</kbd>
+        </div>
+        <div class="vc-palette__results" id="palette-results" role="listbox"></div>
+        <footer class="vc-palette__footer">
+          <span><kbd>↑</kbd><kbd>↓</kbd> ${escapeHtml(t('paletteNav'))}</span>
+          <span><kbd>↵</kbd> ${escapeHtml(t('paletteOpen'))}</span>
+          <span><kbd>Esc</kbd> ${escapeHtml(t('paletteClose'))}</span>
+        </footer>
+      </div>
+    </div>
+
+    <div class="vc-toast" id="toast" role="status" aria-live="polite"></div>
+    <button type="button" class="vc-back-to-top" id="back-to-top" onclick="window.scrollTo({ top: 0, behavior: prefersReducedMotion ? 'auto' : 'smooth' })" aria-label="${escapeHtml(t('backToTop'))}">${icon('icon-arrow-up')}</button>
+  `
+}
+
+// Replaces the first visible text node of an element (keeps its icons).
+function setOwnText(el, text) {
+  if (!el) return
+  const node = Array.from(el.childNodes).find((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim())
+  if (node) node.textContent = ` ${text} `
+  else el.insertAdjacentText('beforeend', ` ${text}`)
+}
+
+// Texts that live in the server template/demo markup.
+function translateStatic() {
+  const panelTitle = document.querySelector('.vc-filters__title-text')
+  if (panelTitle) panelTitle.textContent = t('filters')
+  const clear = document.querySelector('.vc-filters__clear')
+  if (clear) clear.textContent = t('clearFilters')
+  const toggleLabel = document.querySelector('.vc-filters__toggle-label')
+  if (toggleLabel && !state.loaded) toggleLabel.textContent = t('showFilters', 0)
+  document.querySelector('.vc-filters__toggle')?.setAttribute('title', t('toggleFilters'))
+  FILTER_GROUPS.forEach((g) => {
+    const group = document.getElementById(g.id)
+    if (!group) return
+    const label = group.querySelector('.vc-filter-group__label')
+    const nameSpan = label.querySelector('.vc-filter-group__name')
+    if (nameSpan) nameSpan.textContent = t(g.label)
+    else setOwnText(label, t(g.label))
+    const noMatch = group.querySelector('.vc-filter-group__no-match')
+    if (noMatch) noMatch.textContent = t('noMatchIn', t(g.label))
+  })
+  const sentinel = document.getElementById('scroll-sentinel')
+  if (sentinel && !state.loaded) sentinel.innerHTML = `<div class="vc-spinner"></div> ${escapeHtml(t('loadingMore'))}`
+  const input = document.getElementById('search-input')
+  if (input) {
+    input.setAttribute('placeholder', t('searchPlaceholder'))
+    input.setAttribute('aria-label', t('searchPlaceholder'))
+  }
+  document.getElementById('search-suggest')?.setAttribute('aria-label', t('suggestAria'))
+}
+
+function setLanguage(lang) {
+  if (lang !== 'es' && lang !== 'en') return
+  if (lang === state.lang) return
+  state.lang = lang
+  storageSet('v2_lang', lang)
+  document.documentElement.lang = lang
+  closeQuickLook()
+  closePalette()
+  closeSuggest()
+  closeAccountMenu()
+  // Overlays are static markup: rebuild them in the new language.
+  ;['quicklook', 'palette', 'toast', 'back-to-top'].forEach((id) => document.getElementById(id)?.remove())
+  document.body.insertAdjacentHTML('beforeend', overlaysMarkup())
+  translateStatic()
+  renderHeaderBar()
+  if (!state.loaded) return
+  renderHero()
+  renderToolbar()
+  renderFilterPanel()
+  filterOptionsBySearch()
+  applyFilters()
+}
+
+// ============================================
+// Header: language, favourites, downloads, quick access / account menu
+// ============================================
+function downloadedIds() {
+  const ids = new Set()
+  state.myDownloads.forEach((d) => {
+    const id = Number(d.asset_id)
+    if (state.assetsById.has(id)) ids.add(id)
+  })
+  return ids
+}
+
+function renderHeaderBar() {
+  const actions = document.getElementById('header-actions')
+  if (!actions) return
+  const user = readJson('catalog_user', {})
+  const canAdmin = user.role === 'admin' || user.role === 'marketing'
+  const initials = String(user.name || '?').trim().split(/\s+/).slice(0, 2).map((p) => p.charAt(0).toUpperCase()).join('') || '?'
+  const newCount = state.allAssets.filter(isNewAsset).length
+  const roleLabel = user.role ? t(`role_${user.role}`) : ''
+
+  actions.innerHTML = `
+    <div class="vc-lang" role="group" aria-label="${escapeHtml(t('languageSwitch'))}">
+      ${['es', 'en'].map((l) => `<button type="button" data-lang="${l}" aria-pressed="${state.lang === l}" onclick="setLanguage('${l}')">${l.toUpperCase()}</button>`).join('')}
+    </div>
+    <button type="button" class="vc-header-btn" id="favorites-toggle" onclick="toggleFavoritesOnly()" aria-pressed="${state.favoritesOnly}" aria-label="${escapeHtml(t('favorites'))}">
+      ${icon('icon-heart')}<span class="vc-header-btn__label">${escapeHtml(t('favorites'))}</span><span class="vc-header-btn__badge" id="fav-badge"></span>
+    </button>
+    <button type="button" class="vc-header-btn" id="downloads-toggle" onclick="toggleDownloadsOnly()" aria-pressed="${state.downloadsOnly}" aria-label="${escapeHtml(t('downloads'))}">
+      ${icon('icon-download')}<span class="vc-header-btn__label">${escapeHtml(t('downloads'))}</span><span class="vc-header-btn__badge" id="dl-badge"></span>
+    </button>
+    <div class="vc-menu">
+      <button type="button" class="vc-header-btn" id="account-trigger" aria-haspopup="menu" aria-expanded="false" aria-controls="account-menu" onclick="toggleAccountMenu()" aria-label="${escapeHtml(t('quickAccess'))}">
+        <span class="vc-header-btn__avatar">${escapeHtml(initials)}</span><span class="vc-header-btn__label">${escapeHtml(t('quickAccess'))}</span>${icon('icon-chevron-down', 'vc-header-btn__chevron')}
+      </button>
+      <div class="vc-menu__panel" id="account-menu" role="menu" hidden onkeydown="onAccountMenuKeydown(event)">
+        <div class="vc-menu__profile">
+          <span class="vc-menu__avatar">${escapeHtml(initials)}</span>
+          <span class="vc-menu__who">
+            <span class="vc-menu__name">${escapeHtml(user.name || '')}</span>
+            <span class="vc-menu__email">${escapeHtml(user.email || '')}</span>
+            ${roleLabel || user.country ? `<span class="vc-menu__role">${escapeHtml([roleLabel, user.country].filter(Boolean).join(' · '))}</span>` : ''}
+          </span>
+        </div>
+        <button type="button" class="vc-menu__item" role="menuitem" onclick="closeAccountMenu(); toggleNewOnly(true)">${icon('icon-sparkles')} ${escapeHtml(t('menuNews', newCount))}</button>
+        <button type="button" class="vc-menu__item" role="menuitem" onclick="closeAccountMenu(); openPalette()">${icon('icon-search')} ${escapeHtml(t('menuQuickSearch'))} <span class="vc-menu__keys"><kbd>${IS_MAC ? '⌘' : 'Ctrl'}</kbd><kbd>K</kbd></span></button>
+        <a class="vc-menu__item" role="menuitem" href="/change-password">${icon('icon-key')} ${escapeHtml(t('menuPassword'))}</a>
+        ${canAdmin ? `<a class="vc-menu__item" role="menuitem" href="/admin">${icon('icon-dashboard')} ${escapeHtml(t('menuAdmin'))}</a>` : ''}
+        <div class="vc-menu__divider" role="separator"></div>
+        <button type="button" class="vc-menu__item vc-menu__item--danger" role="menuitem" onclick="logout()">${icon('icon-logout')} ${escapeHtml(t('menuLogout'))}</button>
+      </div>
+    </div>
+  `
+  updateHeaderBadges()
+}
+
+function updateHeaderBadges() {
+  const setBadge = (id, count) => {
+    const badge = document.getElementById(id)
+    if (!badge) return
+    badge.textContent = count > 0 ? String(count) : ''
+    badge.hidden = count === 0
+  }
+  setBadge('fav-badge', favoriteCount())
+  setBadge('dl-badge', downloadedIds().size)
+  document.getElementById('favorites-toggle')?.setAttribute('aria-pressed', String(state.favoritesOnly))
+  document.getElementById('downloads-toggle')?.setAttribute('aria-pressed', String(state.downloadsOnly))
+}
+
+function toggleAccountMenu() {
+  const menu = document.getElementById('account-menu')
+  if (!menu) return
+  if (menu.hidden) {
+    menu.hidden = false
+    document.getElementById('account-trigger').setAttribute('aria-expanded', 'true')
+    menu.querySelector('.vc-menu__item')?.focus()
+  } else {
+    closeAccountMenu()
+  }
+}
+
+function closeAccountMenu() {
+  const menu = document.getElementById('account-menu')
+  if (!menu || menu.hidden) return
+  menu.hidden = true
+  document.getElementById('account-trigger')?.setAttribute('aria-expanded', 'false')
+}
+
+function onAccountMenuKeydown(event) {
+  const items = Array.from(document.querySelectorAll('#account-menu .vc-menu__item'))
+  const index = items.indexOf(document.activeElement)
+  if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    items[(index + 1) % items.length]?.focus()
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    items[(index - 1 + items.length) % items.length]?.focus()
+  } else if (event.key === 'Escape') {
+    event.preventDefault()
+    closeAccountMenu()
+    document.getElementById('account-trigger')?.focus()
+  }
 }
 
 function renderSkeletonGrid() {
@@ -743,8 +1307,8 @@ function renderLoadError() {
   document.getElementById('asset-grid').innerHTML = `
     <div class="vc-empty" style="grid-column: 1 / -1;">
       <div class="vc-empty__icon">${icon('icon-file')}</div>
-      <p>No se pudo cargar el catálogo. Comprueba tu conexión e inténtalo de nuevo.</p>
-      <button class="vc-btn vc-btn--primary" onclick="window.location.reload()" style="margin-top: var(--space-3);">Reintentar</button>
+      <p>${escapeHtml(t('loadError'))}</p>
+      <button class="vc-btn vc-btn--primary" onclick="window.location.reload()" style="margin-top: var(--space-3);">${escapeHtml(t('retry'))}</button>
     </div>
   `
 }
@@ -774,20 +1338,24 @@ async function loadInitialData() {
   materialTypes.forEach((mt) => state.materialTypesById.set(mt.id, mt))
   assets.forEach((a) => state.assetsById.set(a.id, a))
 
-  // The "Tipo de archivo" facet groups files by kind (see FILE_KINDS) and
-  // lists the actual formats inside each one ("PPTX", "AI · PSB").
+  // "Tipo de archivo" groups files by kind (see FILE_KINDS) and lists the
+  // actual formats inside each one ("PPTX", "AI · PSB").
   const kinds = new Map()
+  const languages = new Map()
   assets.forEach((a) => {
     const info = fileInfo(a)
     if (!kinds.has(info.kind)) kinds.set(info.kind, { count: 0, exts: new Set() })
     const entry = kinds.get(info.kind)
     entry.count++
     if (info.ext) entry.exts.add(info.ext.toUpperCase())
+    const code = assetLanguage(a)
+    if (code) languages.set(code, (languages.get(code) || 0) + 1)
   })
   state.fileTypeFacets = Array.from(kinds.entries()).map(([id, { count, exts }]) => {
     const def = FILE_KIND_BY_ID.get(id)
-    return { id, label: def.label, count, icon: def.icon, color: def.color, hint: Array.from(exts).sort().join(' · ') }
+    return { id, count, icon: def.icon, color: def.color, hint: Array.from(exts).sort().join(' · ') }
   })
+  state.languageFacets = Array.from(languages.entries()).map(([id, count]) => ({ id, count }))
 
   // Deep links from /brand-v2/:name and /category-v2/:name.
   if (window.BRAND_FILTER) {
@@ -795,7 +1363,7 @@ async function loadInitialData() {
     if (match) state.selectedBrandIds.add(match.id)
   }
   if (window.CATEGORY_FILTER) {
-    const match = materialTypes.find((mt) => mt.name === window.CATEGORY_FILTER || mt.display_name === window.CATEGORY_FILTER)
+    const match = materialTypes.find((mt) => mt.name === window.CATEGORY_FILTER || mt.display_name === window.CATEGORY_FILTER || mt.display_name_es === window.CATEGORY_FILTER)
     if (match) state.selectedMaterialTypeIds.add(match.id)
   }
   buildSearchIndex()
@@ -805,6 +1373,7 @@ async function loadInitialData() {
   if (!state.sortExplicit) state.sort = state.searchTokens.length ? 'relevance' : 'recent'
 
   state.loaded = true
+  renderHeaderBar()
   renderHero()
   renderToolbar()
   renderFilterPanel()
@@ -829,7 +1398,9 @@ async function loadActivity() {
     state.serverViews = activity.views || []
   }
   if (popular) state.popular = { period: popular.period, items: popular.items || [] }
-  renderRails()
+  updateHeaderBadges()
+  if (state.downloadsOnly) applyFilters()
+  else renderRails()
 }
 
 // ============================================
@@ -841,14 +1412,11 @@ function relativeDay(value) {
   const time = parseDate(value)
   if (time === null) return ''
   const days = Math.floor((Date.now() - time) / 86400000)
-  if (days <= 0) return 'hoy'
-  if (days === 1) return 'ayer'
-  if (days < 7) return `hace ${days} días`
-  if (days < 30) {
-    const weeks = Math.floor(days / 7)
-    return `hace ${weeks} ${weeks === 1 ? 'semana' : 'semanas'}`
-  }
-  return `el ${formatDate(value)}`
+  if (days <= 0) return t('today')
+  if (days === 1) return t('yesterday')
+  if (days < 7) return t('daysAgo', days)
+  if (days < 30) return t('weeksAgo', Math.floor(days / 7))
+  return t('onDate', formatDate(value))
 }
 
 // This browser's list is the freshest; the server's covers other devices.
@@ -870,7 +1438,7 @@ function railCard(asset, meta, rank) {
       <span class="vc-rail-card__thumb"${src ? '' : ` style="${kindTint(asset)}"`}>
         ${src ? `<img src="${escapeHtml(src)}" alt="" loading="lazy" />` : kindPlaceholder(asset, '2rem')}
         ${rank ? `<span class="vc-rail-card__rank">${rank}</span>` : ''}
-        <span class="vc-rail-card__type">${escapeHtml(fileInfo(asset).extLabel)}</span>
+        <span class="vc-rail-card__type">${escapeHtml(extLabel(asset))}</span>
       </span>
       <span class="vc-rail-card__title">${escapeHtml(assetTitle(asset))}</span>
       <span class="vc-rail-card__meta">${escapeHtml(meta)}</span>
@@ -884,8 +1452,8 @@ function railSection(id, title, iconId, cards) {
       <header class="vc-rail__header">
         <h2 class="vc-rail__title" id="rail-title-${id}">${icon(iconId)} ${escapeHtml(title)}</h2>
         <div class="vc-rail__nav">
-          <button type="button" class="vc-icon-btn" onclick="scrollRail('${id}', -1)" aria-label="Desplazar a la izquierda">${icon('icon-chevron-left')}</button>
-          <button type="button" class="vc-icon-btn" onclick="scrollRail('${id}', 1)" aria-label="Desplazar a la derecha">${icon('icon-chevron-right')}</button>
+          <button type="button" class="vc-icon-btn" onclick="scrollRail('${id}', -1)" aria-label="${escapeHtml(t('scrollLeft'))}">${icon('icon-chevron-left')}</button>
+          <button type="button" class="vc-icon-btn" onclick="scrollRail('${id}', 1)" aria-label="${escapeHtml(t('scrollRight'))}">${icon('icon-chevron-right')}</button>
         </div>
       </header>
       <div class="vc-rail__track" id="rail-${id}">${cards.join('')}</div>
@@ -898,11 +1466,14 @@ function scrollRail(id, direction) {
   if (track) track.scrollBy({ left: direction * track.clientWidth * 0.8, behavior: prefersReducedMotion ? 'auto' : 'smooth' })
 }
 
+function isBrowsing() {
+  return !state.searchTokens.length && !activeFilterEntries().length && !state.newOnly && !state.favoritesOnly && !state.downloadsOnly
+}
+
 function renderRails() {
   const container = document.getElementById('rails')
   if (!container || !state.loaded) return
-  const browsing = !state.searchTokens.length && !activeFilterEntries().length && !state.newOnly && !state.favoritesOnly
-  if (!browsing) {
+  if (!isBrowsing()) {
     container.hidden = true
     return
   }
@@ -914,24 +1485,24 @@ function renderRails() {
     .filter((item) => item.asset)
     .slice(0, 10)
   if (popular.length) {
-    const month = new Date().toLocaleDateString('es-ES', { month: 'long' })
-    const title = state.popular.period === 'month' ? `Lo más descargado en ${month}` : 'Lo más descargado en los últimos 30 días'
-    sections.push(railSection('popular', title, 'icon-sparkles', popular.map((item, i) => railCard(item.asset, `${item.downloads} ${item.downloads === 1 ? 'descarga' : 'descargas'}`, i + 1))))
+    const month = new Date().toLocaleDateString(t('dateLocale'), { month: 'long' })
+    const title = state.popular.period === 'month' ? t('popularMonth', month) : t('popular30')
+    sections.push(railSection('popular', title, 'icon-sparkles', popular.map((item, i) => railCard(item.asset, t('nDownloads', item.downloads), i + 1))))
   }
 
   const views = recentViewEntries()
   if (views.length) {
-    sections.push(railSection('views', 'Vistos recientemente', 'icon-eye', views.map((v) => railCard(state.assetsById.get(v.id), `Visto ${relativeDay(v.last_at)}`))))
+    sections.push(railSection('views', t('recentViews'), 'icon-eye', views.map((v) => railCard(state.assetsById.get(v.id), t('viewedWhen', relativeDay(v.last_at))))))
   }
 
   const downloads = state.myDownloads
     .filter((d) => state.assetsById.has(Number(d.asset_id)))
     .slice(0, 12)
   if (downloads.length) {
-    sections.push(railSection('downloads', 'Tus descargas', 'icon-download', downloads.map((d) => {
-      const times = Number(d.times) || 1
-      return railCard(state.assetsById.get(Number(d.asset_id)), `Descargado ${relativeDay(d.last_at)}${times > 1 ? ` · ${times} veces` : ''}`)
-    })))
+    sections.push(railSection('downloads', t('yourDownloads'), 'icon-download', downloads.map((d) => railCard(
+      state.assetsById.get(Number(d.asset_id)),
+      t('downloadedWhen', relativeDay(d.last_at), Number(d.times) || 1),
+    ))))
   }
 
   container.hidden = sections.length === 0
@@ -939,7 +1510,8 @@ function renderRails() {
 }
 
 // ============================================
-// Shareable URL state — ?q=&linea=&cat=&tipo=&orden=&fav=&nuevos=&asset=
+// Shareable URL state —
+// ?q=&linea=&cat=&tipo=&idioma=&orden=&fav=&descargas=&nuevos=&asset=
 // (checkAuth preserves pathname+search through /login, so a shared view
 // survives the login round-trip too)
 // ============================================
@@ -950,12 +1522,14 @@ function readUrlState() {
   list('linea').map(Number).filter((id) => state.brandsById.has(id)).forEach((id) => state.selectedBrandIds.add(id))
   list('cat').map(Number).filter((id) => state.materialTypesById.has(id)).forEach((id) => state.selectedMaterialTypeIds.add(id))
   list('tipo').filter((id) => state.fileTypeFacets.some((f) => f.id === id)).forEach((id) => state.selectedFileTypes.add(id))
+  list('idioma').map((c) => c.toUpperCase()).filter((id) => state.languageFacets.some((f) => f.id === id)).forEach((id) => state.selectedLanguages.add(id))
   if (params.get('q')) state.searchQuery = params.get('q').slice(0, 200)
-  if (SORT_OPTIONS.some((o) => o.id === params.get('orden'))) {
+  if (SORT_IDS.includes(params.get('orden'))) {
     state.sort = params.get('orden')
     state.sortExplicit = true
   }
   if (params.get('fav') === '1') state.favoritesOnly = true
+  if (params.get('descargas') === '1') state.downloadsOnly = true
   if (params.get('nuevos') === '1') state.newOnly = true
   const assetId = Number(params.get('asset'))
   return Number.isInteger(assetId) && assetId > 0 ? assetId : null
@@ -967,8 +1541,10 @@ function currentViewParams({ includeAsset = true } = {}) {
   if (state.selectedBrandIds.size) params.set('linea', Array.from(state.selectedBrandIds).join(','))
   if (state.selectedMaterialTypeIds.size) params.set('cat', Array.from(state.selectedMaterialTypeIds).join(','))
   if (state.selectedFileTypes.size) params.set('tipo', Array.from(state.selectedFileTypes).join(','))
+  if (state.selectedLanguages.size) params.set('idioma', Array.from(state.selectedLanguages).join(','))
   if (state.sortExplicit && state.sort !== 'recent') params.set('orden', state.sort)
   if (state.favoritesOnly) params.set('fav', '1')
+  if (state.downloadsOnly) params.set('descargas', '1')
   if (state.newOnly) params.set('nuevos', '1')
   if (includeAsset && state.openAssetId) params.set('asset', String(state.openAssetId))
   return params
@@ -985,63 +1561,53 @@ function writeUrlState() {
 }
 
 // ============================================
-// Hero + toolbar
+// Hero (greeting + the main search box) and toolbar
 // ============================================
 function renderHero() {
   const hero = document.getElementById('hero')
   if (!hero) return
   const user = readJson('catalog_user', {})
   const firstName = String(user.name || '').trim().split(/\s+/)[0]
-  const newCount = state.allAssets.filter(isNewAsset).length
   const lineCount = state.brands.filter((b) => state.allAssets.some((a) => assetBrandIds(a).has(b.id))).length
 
-  hero.innerHTML = `
-    <div class="vc-hero__intro">
-      <p class="vc-hero__eyebrow">Brand Center PBSerum</p>
-      <h1 class="vc-hero__title">${firstName ? `Hola, ${escapeHtml(firstName)}` : 'Hola'}</h1>
-      <p class="vc-hero__subtitle">
-        Tienes acceso a <strong>${state.allAssets.length} materiales</strong>
-        de <strong>${lineCount} ${lineCount === 1 ? 'línea' : 'líneas'} de producto</strong>.
-        Ábrelos en vista rápida, guárdalos en favoritos o comparte una vista filtrada con un enlace.
-      </p>
-    </div>
-    <div class="vc-hero__stats">
-      <button type="button" class="vc-stat" id="stat-new" onclick="toggleNewOnly()" aria-pressed="false">
-        <span class="vc-stat__icon">${icon('icon-sparkles')}</span>
-        <span class="vc-stat__value">${newCount}</span>
-        <span class="vc-stat__label">nuevos en ${NEW_WINDOW_DAYS} días</span>
-      </button>
-      <button type="button" class="vc-stat" id="stat-fav" onclick="toggleFavoritesOnly()" aria-pressed="false">
-        <span class="vc-stat__icon">${icon('icon-heart')}</span>
-        <span class="vc-stat__value" id="stat-fav-value">0</span>
-        <span class="vc-stat__label">en favoritos</span>
-      </button>
-      <button type="button" class="vc-stat vc-stat--quiet" onclick="openPalette()">
-        <span class="vc-stat__icon">${icon('icon-search')}</span>
-        <span class="vc-stat__value vc-stat__value--keys"><kbd>${IS_MAC ? '⌘' : 'Ctrl'}</kbd><kbd>K</kbd></span>
-        <span class="vc-stat__label">búsqueda rápida</span>
-      </button>
-    </div>
+  // Keep the (already bound) search box element across re-renders.
+  const searchBlock = document.querySelector('.vc-filters__search')
+  const intro = hero.querySelector('.vc-hero__intro')
+  intro.innerHTML = `
+    <h1 class="vc-hero__title">${escapeHtml(t('hello', firstName))}</h1>
+    <p class="vc-hero__subtitle">${t('heroSubtitle', state.allAssets.length, lineCount)}</p>
   `
-  updateHeroStats()
+
+  // A few one-click starting points taken from the real catalogue.
+  const examples = []
+  const topLine = state.brands
+    .map((b) => ({ b, n: countAssets((a) => assetBrandIds(a).has(b.id)) }))
+    .sort((a, b) => b.n - a.n)[0]
+  if (topLine && topLine.n) examples.push(topLine.b.display_name)
+  const topKind = [...state.fileTypeFacets].filter((f) => f.id !== 'otro').sort((a, b) => b.count - a.count)[1]
+  if (topKind) examples.push(kindName(topKind.id).toLowerCase())
+  const topCategory = state.materialTypes
+    .map((mt) => ({ mt, n: countAssets((a) => a.material_type_id === mt.id) }))
+    .sort((a, b) => b.n - a.n)[0]
+  if (topCategory && topCategory.n) examples.push(mtName(topCategory.mt))
+
+  const slot = document.getElementById('hero-search')
+  if (searchBlock && searchBlock.parentElement !== slot) slot.prepend(searchBlock)
+  slot.querySelector('.vc-hero__hints')?.remove()
+  if (examples.length) {
+    slot.insertAdjacentHTML('beforeend', `
+      <div class="vc-hero__hints">
+        <span>${escapeHtml(t('heroTry'))}</span>
+        ${examples.map((ex) => `<button type="button" class="vc-hero__hint" onclick="setSearchQuery(${escapeHtml(JSON.stringify(ex))}, { commit: true })">${escapeHtml(ex)}</button>`).join('')}
+      </div>
+    `)
+  }
 }
 
 function favoriteCount() {
   let count = 0
   state.favorites.forEach((id) => { if (state.assetsById.has(id)) count++ })
   return count
-}
-
-function updateHeroStats() {
-  const favValue = document.getElementById('stat-fav-value')
-  if (favValue) favValue.textContent = String(favoriteCount())
-  document.getElementById('stat-new')?.setAttribute('aria-pressed', String(state.newOnly))
-  document.getElementById('stat-fav')?.setAttribute('aria-pressed', String(state.favoritesOnly))
-  const favButton = document.getElementById('favorites-toggle')
-  if (favButton) {
-    favButton.setAttribute('aria-pressed', String(state.favoritesOnly))
-    favButton.style.background = state.favoritesOnly ? 'var(--accent-500)' : 'rgba(255,255,255,.14)'
-  }
 }
 
 function renderToolbar() {
@@ -1051,17 +1617,17 @@ function renderToolbar() {
     <p class="vc-toolbar__summary" id="toolbar-summary" aria-live="polite"></p>
     <div class="vc-toolbar__actions">
       <label class="vc-select">
-        <span>Ordenar</span>
+        <span>${escapeHtml(t('sortLabel'))}</span>
         <select id="sort-select" onchange="setSort(this.value)">
-          ${SORT_OPTIONS.map((o) => `<option value="${o.id}">${o.label}</option>`).join('')}
+          ${SORT_IDS.map((id) => `<option value="${id}">${escapeHtml(t(`sort_${id}`))}</option>`).join('')}
         </select>
       </label>
-      <div class="vc-segmented" role="group" aria-label="Tipo de vista">
-        <button type="button" data-view="grid" onclick="setView('grid')" title="Cuadrícula" aria-label="Vista en cuadrícula">${icon('icon-grid')}</button>
-        <button type="button" data-view="list" onclick="setView('list')" title="Lista" aria-label="Vista en lista">${icon('icon-list')}</button>
+      <div class="vc-segmented" role="group" aria-label="${escapeHtml(t('viewType'))}">
+        <button type="button" data-view="grid" onclick="setView('grid')" title="${escapeHtml(t('gridView'))}" aria-label="${escapeHtml(t('gridView'))}">${icon('icon-grid')}</button>
+        <button type="button" data-view="list" onclick="setView('list')" title="${escapeHtml(t('listView'))}" aria-label="${escapeHtml(t('listView'))}">${icon('icon-list')}</button>
       </div>
-      <button type="button" class="vc-btn vc-btn--ghost vc-btn--sm" onclick="copyViewLink()" title="Copia un enlace con estos filtros">
-        ${icon('icon-link')} <span>Compartir vista</span>
+      <button type="button" class="vc-btn vc-btn--ghost vc-btn--sm" onclick="copyViewLink()" title="${escapeHtml(t('shareViewTitle'))}">
+        ${icon('icon-link')} <span>${escapeHtml(t('shareView'))}</span>
       </button>
     </div>
   `
@@ -1074,18 +1640,16 @@ function renderToolbarSummary() {
   if (!summary) return
   const total = state.filtered.length
   if (total === 0) {
-    summary.innerHTML = 'Ningún material coincide'
+    summary.textContent = t('noneMatch')
     return
   }
   const shown = Math.min(state.visibleCount, total)
-  const forQuery = state.searchQuery ? ` para «${escapeHtml(state.searchQuery)}»` : ''
-  summary.innerHTML = shown < total
-    ? `Mostrando <strong>${shown}</strong> de <strong>${total}</strong> materiales${forQuery}`
-    : `<strong>${total}</strong> ${total === 1 ? 'material' : 'materiales'}${forQuery}`
+  const forQuery = state.searchQuery ? t('forQuery', escapeHtml(state.searchQuery)) : ''
+  summary.innerHTML = (shown < total ? t('showing', shown, total) : t('totalMaterials', total)) + forQuery
 }
 
 function setSort(sortId) {
-  if (!SORT_OPTIONS.some((o) => o.id === sortId)) return
+  if (!SORT_IDS.includes(sortId)) return
   state.sort = sortId
   state.sortExplicit = true
   applyFilters({ animate: true })
@@ -1111,27 +1675,28 @@ function updateViewButtons() {
 }
 
 // ============================================
-// Filter panel (built once from real data; only classes/badges change afterwards)
+// Filter panel (rebuilt from real data on load and on language change)
 // ============================================
 // Options with no materials the viewer can see are hidden (unless already
 // selected, e.g. from a shared link), and every list is alphabetical,
 // ignoring case and accents ("Pack HA" next to "PLUS", not after "PROTEOS").
-function facetOptions(options, selectedSet, kind) {
+function facetOptions(options, selectedSet) {
   return options
-    .filter((opt) => opt.count > 0 || selectedSet.has(kind === 'ft' ? opt.id : Number(opt.id)))
-    .sort((a, b) => (a.id === 'otro') - (b.id === 'otro') || String(a.label).localeCompare(String(b.label), 'es', { sensitivity: 'base', numeric: true }))
+    .filter((opt) => opt.count > 0 || selectedSet.has(opt.id))
+    .sort((a, b) => (a.id === 'otro') - (b.id === 'otro') || String(a.label).localeCompare(String(b.label), state.lang, { sensitivity: 'base', numeric: true }))
 }
 
 function renderFilterPanel() {
-  renderGroup('options-linea', facetOptions(state.brands.map((b) => ({ id: b.id, label: b.display_name, count: countAssets((a) => assetBrandIds(a).has(b.id)) })), state.selectedBrandIds, 'brand'), state.selectedBrandIds, 'brand')
-  renderGroup('options-categoria', facetOptions(state.materialTypes.map((mt) => ({ id: mt.id, label: mt.display_name, count: countAssets((a) => a.material_type_id === mt.id) })), state.selectedMaterialTypeIds, 'mt'), state.selectedMaterialTypeIds, 'mt')
-  renderGroup('options-tipo', facetOptions(state.fileTypeFacets, state.selectedFileTypes, 'ft'), state.selectedFileTypes, 'ft')
+  renderGroup('options-linea', facetOptions(state.brands.map((b) => ({ id: b.id, label: b.display_name, count: countAssets((a) => assetBrandIds(a).has(b.id)) })), state.selectedBrandIds), state.selectedBrandIds, 'brand')
+  renderGroup('options-categoria', facetOptions(state.materialTypes.map((mt) => ({ id: mt.id, label: mtName(mt), count: countAssets((a) => a.material_type_id === mt.id) })), state.selectedMaterialTypeIds), state.selectedMaterialTypeIds, 'mt')
+  renderGroup('options-tipo', facetOptions(state.fileTypeFacets.map((f) => ({ ...f, label: kindName(f.id) })), state.selectedFileTypes), state.selectedFileTypes, 'ft')
+  renderGroup('options-idioma', facetOptions(state.languageFacets.map((f) => ({ id: f.id, label: languageName(f.id), count: f.count, code: languageShort(f.id) })), state.selectedLanguages), state.selectedLanguages, 'lang')
   expandGroupsWithSelection()
 }
 
 function expandGroupsWithSelection() {
-  ;[['group-linea', state.selectedBrandIds], ['group-categoria', state.selectedMaterialTypeIds], ['group-tipo', state.selectedFileTypes]].forEach(([groupId, set]) => {
-    if (set.size > 0) setGroupExpanded(groupId, true)
+  FILTER_GROUPS.forEach((g) => {
+    if (selectedSetFor(g.kind).size > 0) setGroupExpanded(g.id, true)
   })
 }
 
@@ -1155,17 +1720,20 @@ function assetBrandIds(asset) {
 
 function renderGroup(optionsContainerId, options, selectedSet, kind) {
   const container = document.getElementById(optionsContainerId)
+  if (!container) return
   if (options.length === 0) {
-    container.innerHTML = '<p style="font-size: var(--font-size-xs); color: var(--color-text-muted); padding: var(--space-1) var(--space-2);">No hay materiales accesibles en este grupo.</p>'
+    container.innerHTML = `<p style="font-size: var(--font-size-xs); color: var(--color-text-muted); padding: var(--space-1) var(--space-2);">${escapeHtml(t('noneInGroup'))}</p>`
     return
   }
   container.innerHTML = options.map((opt) => {
-    const checked = selectedSet.has(kind === 'ft' ? opt.id : Number(opt.id))
-    // File kinds get their icon and the formats they include ("PPTX").
+    const checked = selectedSet.has(opt.id)
+    // File kinds get their icon and formats ("PPTX"); languages their code.
     const label = opt.icon
       ? `<span class="vc-filter-option__kind" style="color:${opt.color};background:color-mix(in srgb, ${opt.color} 12%, var(--gray-0));">${icon(opt.icon)}</span>
          <span class="vc-filter-option__text">${escapeHtml(opt.label)}${opt.hint ? ` <small>${escapeHtml(opt.hint)}</small>` : ''}</span>`
-      : escapeHtml(opt.label)
+      : opt.code
+        ? `<span class="vc-filter-option__code">${escapeHtml(opt.code)}</span> <span class="vc-filter-option__text">${escapeHtml(opt.label)}</span>`
+        : escapeHtml(opt.label)
     return `
       <label class="vc-filter-option">
         <input type="checkbox" id="cb-${kind}-${escapeHtml(String(opt.id))}" data-kind="${kind}" data-id="${escapeHtml(String(opt.id))}" ${checked ? 'checked' : ''} onchange="toggleFilterValue(this)" />
@@ -1178,11 +1746,12 @@ function renderGroup(optionsContainerId, options, selectedSet, kind) {
 function selectedSetFor(kind) {
   if (kind === 'brand') return state.selectedBrandIds
   if (kind === 'mt') return state.selectedMaterialTypeIds
+  if (kind === 'lang') return state.selectedLanguages
   return state.selectedFileTypes
 }
 
 function parseFilterId(kind, rawId) {
-  return kind === 'ft' ? String(rawId) : Number(rawId)
+  return kind === 'ft' || kind === 'lang' ? String(rawId) : Number(rawId)
 }
 
 function syncCheckboxes() {
@@ -1205,14 +1774,14 @@ function removeActiveFilter(kind, rawId) {
   applyFilters({ animate: true })
 }
 
-// "Show me only this": used by the quick look's line/category chips and
-// by the command palette.
+// "Show me only this": used by the quick look's line/category chips, the
+// autocomplete and the command palette.
 function setOnlyFilter(kind, rawId) {
   const set = selectedSetFor(kind)
   set.clear()
   set.add(parseFilterId(kind, rawId))
   syncCheckboxes()
-  setGroupExpanded({ brand: 'group-linea', mt: 'group-categoria', ft: 'group-tipo' }[kind], true)
+  setGroupExpanded(GROUP_FOR_KIND[kind], true)
   applyFilters({ animate: true })
 }
 
@@ -1220,14 +1789,16 @@ function clearFilters() {
   state.selectedBrandIds.clear()
   state.selectedMaterialTypeIds.clear()
   state.selectedFileTypes.clear()
+  state.selectedLanguages.clear()
   state.favoritesOnly = false
+  state.downloadsOnly = false
   state.newOnly = false
   document.getElementById('search-input').value = ''
   updateSearchState('')
   closeSuggest()
   syncCheckboxes()
   filterOptionsBySearch()
-  updateHeroStats()
+  updateHeaderBadges()
   applyFilters({ animate: true })
 }
 
@@ -1236,16 +1807,26 @@ function searchEverywhere() {
   state.selectedBrandIds.clear()
   state.selectedMaterialTypeIds.clear()
   state.selectedFileTypes.clear()
+  state.selectedLanguages.clear()
   state.favoritesOnly = false
+  state.downloadsOnly = false
   state.newOnly = false
   syncCheckboxes()
-  updateHeroStats()
+  updateHeaderBadges()
   applyFilters({ animate: true })
 }
 
 function toggleFavoritesOnly(force) {
   state.favoritesOnly = typeof force === 'boolean' ? force : !state.favoritesOnly
-  updateHeroStats()
+  if (state.favoritesOnly) state.downloadsOnly = false
+  updateHeaderBadges()
+  applyFilters({ animate: true })
+}
+
+function toggleDownloadsOnly(force) {
+  state.downloadsOnly = typeof force === 'boolean' ? force : !state.downloadsOnly
+  if (state.downloadsOnly) state.favoritesOnly = false
+  updateHeaderBadges()
   applyFilters({ animate: true })
 }
 
@@ -1256,7 +1837,6 @@ function toggleNewOnly(force) {
     const select = document.getElementById('sort-select')
     if (select) select.value = 'recent'
   }
-  updateHeroStats()
   applyFilters({ animate: true })
 }
 
@@ -1270,13 +1850,13 @@ function toggleFavorite(assetId) {
     btn.setAttribute('aria-pressed', String(!isFav))
     btn.querySelector('svg').classList.toggle('vc-icon--fill', !isFav)
   })
-  updateHeroStats()
-  showToast(isFav ? 'Quitado de favoritos' : 'Guardado en favoritos')
+  updateHeaderBadges()
+  showToast(t(isFav ? 'removedFav' : 'savedFav'))
   if (state.favoritesOnly && isFav) applyFilters({ animate: true })
 }
 
-// ---- Search in the panel: filters the grid, surfaces matching filter
-// options, and drives the autocomplete dropdown ----
+// ---- Search: filters the grid, surfaces matching filter options, and
+// drives the autocomplete dropdown ----
 let searchDebounce = null
 
 function updateSearchState(raw) {
@@ -1352,8 +1932,7 @@ function filterOptionsBySearch() {
 // ============================================
 // Search box autocomplete — recent searches, word completions (Tab),
 // matching materials (opens quick look), matching filters, and a
-// "see all results" row. Rendered in a fixed layer so the filter panel's
-// overflow doesn't clip it.
+// "see all results" row. Rendered in a fixed layer so nothing clips it.
 // ============================================
 let suggestItems = []
 let suggestIndex = -1
@@ -1404,12 +1983,12 @@ function recentSearches() {
 function saveRecentSearch(term) {
   const clean = String(term || '').trim()
   if (clean.length < 2) return
-  const list = [clean, ...recentSearches().filter((t) => normalizeText(t) !== normalizeText(clean))].slice(0, 6)
+  const list = [clean, ...recentSearches().filter((x) => normalizeText(x) !== normalizeText(clean))].slice(0, 6)
   storageSet('v2_recent_searches', JSON.stringify(list))
 }
 
 function removeRecentSearch(term) {
-  storageSet('v2_recent_searches', JSON.stringify(recentSearches().filter((t) => t !== term)))
+  storageSet('v2_recent_searches', JSON.stringify(recentSearches().filter((x) => x !== term)))
   renderSuggest()
 }
 
@@ -1419,7 +1998,7 @@ function buildSuggestItems(raw) {
 
   if (!query) {
     recentSearches().forEach((term) => items.push({
-      group: 'Búsquedas recientes', icon: 'icon-clock', label: term, removable: true,
+      group: t('recentSearches'), icon: 'icon-clock', label: term, removable: true,
       run: () => setSearchQuery(term, { commit: true }),
     }))
     state.materialTypes
@@ -1428,7 +2007,7 @@ function buildSuggestItems(raw) {
       .sort((a, b) => b.count - a.count)
       .slice(0, 4)
       .forEach(({ mt, count }) => items.push({
-        group: 'Explora por categoría', icon: 'icon-layers', label: mt.display_name, hint: `${count} materiales`,
+        group: t('exploreCategory'), icon: 'icon-layers', label: mtName(mt), hint: t('nMaterials', count),
         run: () => { closeSuggest(); setOnlyFilter('mt', mt.id) },
       }))
     return items
@@ -1439,7 +2018,7 @@ function buildSuggestItems(raw) {
     const typed = raw.length
     const extendsTyped = normalizeText(text).startsWith(normalizeText(raw))
     items.push({
-      group: 'Sugerencias', icon: 'icon-search', label: text, completion: true,
+      group: t('suggestions'), icon: 'icon-search', label: text, completion: true,
       labelHtml: extendsTyped ? `${escapeHtml(text.slice(0, typed))}<strong>${escapeHtml(text.slice(typed))}</strong>` : `<strong>${escapeHtml(text)}</strong>`,
       run: () => setSearchQuery(`${text} `, { keepOpen: true }),
     })
@@ -1448,17 +2027,17 @@ function buildSuggestItems(raw) {
   state.filtered.slice(0, 5).forEach((asset) => {
     const brand = state.brandsById.get(asset.brand_id)
     items.push({
-      group: 'Materiales', thumb: previewSourceFor(asset), icon: fileInfo(asset).icon, iconColor: fileInfo(asset).color,
+      group: t('materials'), thumb: previewSourceFor(asset), icon: fileInfo(asset).icon, iconColor: fileInfo(asset).color,
       label: assetTitle(asset), labelHtml: highlightTokens(assetTitle(asset), tokens),
-      hint: [fileInfo(asset).extLabel, brand && brand.display_name, formatFileSize(asset.file_size)].filter(Boolean).join(' · '),
+      hint: [extLabel(asset), brand && brand.display_name, formatFileSize(asset.file_size)].filter(Boolean).join(' · '),
       run: () => { saveRecentSearch(query); closeSuggest(); openQuickLook(asset.id) },
     })
   })
 
   filterSuggestions(tokens).slice(0, 3).forEach((f) => items.push({
-    group: 'Filtrar por', icon: f.icon, label: f.label,
-    labelHtml: `${escapeHtml(f.kindLabel)}: <strong>${highlightTokens(f.label, tokens)}</strong>`,
-    hint: `${f.count} materiales`,
+    group: t('filterBy'), icon: f.icon, label: f.label,
+    labelHtml: `${escapeHtml(t(`kindLabel_${f.kind}`))}: <strong>${highlightTokens(f.label, tokens)}</strong>`,
+    hint: t('nMaterials', f.count),
     run: () => {
       document.getElementById('search-input').value = ''
       updateSearchState('')
@@ -1471,7 +2050,7 @@ function buildSuggestItems(raw) {
   const total = state.filtered.length
   items.push({
     footer: true, icon: 'icon-return',
-    label: total ? `Ver ${total === 1 ? 'el resultado' : `los ${total} resultados`} de «${query}»` : `Sin resultados para «${query}»`,
+    label: total ? t('seeResults', total, query) : t('noResultsShort', query),
     run: () => commitSearch(),
   })
   return items
@@ -1499,7 +2078,7 @@ function renderSuggest() {
           ${item.hint ? `<span class="vc-suggest__hint">${escapeHtml(item.hint)}</span>` : ''}
         </span>
         ${item.completion && i === suggestItems.findIndex((x) => x.completion) ? '<kbd class="vc-suggest__kbd">Tab</kbd>' : ''}
-        ${item.removable ? `<button type="button" class="vc-suggest__remove" title="Quitar de recientes" aria-label="Quitar de recientes"
+        ${item.removable ? `<button type="button" class="vc-suggest__remove" title="${escapeHtml(t('removeRecent'))}" aria-label="${escapeHtml(t('removeRecent'))}"
             onmousedown="event.preventDefault(); event.stopPropagation(); removeRecentSearch(${escapeHtml(JSON.stringify(item.label))})"
             onclick="event.stopPropagation()">${icon('icon-close')}</button>` : ''}
       </div>`
@@ -1558,14 +2137,14 @@ function onSearchKeydown(event) {
 function bindSearchBox() {
   const input = document.getElementById('search-input')
   if (!input) return
-  input.setAttribute('placeholder', 'Busca por nombre, línea, formato…')
+  input.setAttribute('placeholder', t('searchPlaceholder'))
   input.setAttribute('autocomplete', 'off')
   input.setAttribute('spellcheck', 'false')
   input.setAttribute('role', 'combobox')
   input.setAttribute('aria-autocomplete', 'list')
   input.setAttribute('aria-controls', 'search-suggest')
   input.setAttribute('aria-expanded', 'false')
-  document.body.insertAdjacentHTML('beforeend', '<div class="vc-suggest" id="search-suggest" role="listbox" aria-label="Sugerencias de búsqueda" hidden></div>')
+  document.body.insertAdjacentHTML('beforeend', `<div class="vc-suggest" id="search-suggest" role="listbox" aria-label="${escapeHtml(t('suggestAria'))}" hidden></div>`)
 
   input.addEventListener('keydown', onSearchKeydown)
   input.addEventListener('focus', () => {
@@ -1580,7 +2159,6 @@ function bindSearchBox() {
   })
   window.addEventListener('resize', positionSuggest)
   window.addEventListener('scroll', positionSuggest, { passive: true })
-  document.querySelector('.vc-filters__body')?.addEventListener('scroll', positionSuggest, { passive: true })
 }
 
 // ============================================
@@ -1589,6 +2167,7 @@ function bindSearchBox() {
 function computeFiltered() {
   const tokens = state.searchTokens
   const rawNorm = normalizeText(state.searchQuery)
+  const mine = state.downloadsOnly ? downloadedIds() : null
   state.scores = new Map()
   const filtered = state.allAssets.filter((asset) => {
     if (state.selectedBrandIds.size > 0) {
@@ -1597,7 +2176,9 @@ function computeFiltered() {
     }
     if (state.selectedMaterialTypeIds.size > 0 && !state.selectedMaterialTypeIds.has(asset.material_type_id)) return false
     if (state.selectedFileTypes.size > 0 && !state.selectedFileTypes.has(fileInfo(asset).kind)) return false
+    if (state.selectedLanguages.size > 0 && !state.selectedLanguages.has(assetLanguage(asset))) return false
     if (state.favoritesOnly && !state.favorites.has(asset.id)) return false
+    if (mine && !mine.has(asset.id)) return false
     if (state.newOnly && !isNewAsset(asset)) return false
     if (tokens.length) {
       const score = scoreAsset(asset, tokens, rawNorm)
@@ -1608,14 +2189,18 @@ function computeFiltered() {
   })
 
   const time = (a) => parseDate(a.created_at) || 0
+  const lastDownload = new Map(state.myDownloads.map((d) => [Number(d.asset_id), parseDate(d.last_at) || 0]))
   const sorters = {
     relevance: (a, b) => (state.scores.get(b.id) || 0) - (state.scores.get(a.id) || 0) || time(b) - time(a),
     recent: (a, b) => time(b) - time(a),
     oldest: (a, b) => time(a) - time(b),
-    az: (a, b) => assetTitle(a).localeCompare(assetTitle(b), 'es', { sensitivity: 'base' }),
+    az: (a, b) => assetTitle(a).localeCompare(assetTitle(b), state.lang, { sensitivity: 'base' }),
     size: (a, b) => (b.file_size || 0) - (a.file_size || 0),
+    // "Mis descargas" without an explicit sort: most recently downloaded first.
+    downloaded: (a, b) => (lastDownload.get(b.id) || 0) - (lastDownload.get(a.id) || 0),
   }
-  const sortId = state.sort === 'relevance' && !tokens.length ? 'recent' : state.sort
+  let sortId = state.sort === 'relevance' && !tokens.length ? 'recent' : state.sort
+  if (state.downloadsOnly && !state.sortExplicit && !tokens.length) sortId = 'downloaded'
   state.filtered = filtered.sort(sorters[sortId] || sorters.recent)
 }
 
@@ -1637,26 +2222,28 @@ function applyFilters({ animate = false } = {}) {
 }
 
 function updateGroupBadges() {
-  document.getElementById('badge-linea').textContent = state.selectedBrandIds.size || ''
-  document.getElementById('badge-categoria').textContent = state.selectedMaterialTypeIds.size || ''
-  document.getElementById('badge-tipo').textContent = state.selectedFileTypes.size || ''
-  const total = state.selectedBrandIds.size + state.selectedMaterialTypeIds.size + state.selectedFileTypes.size
+  let total = 0
+  FILTER_GROUPS.forEach((g) => {
+    const size = selectedSetFor(g.kind).size
+    total += size
+    const badge = document.getElementById(g.badge)
+    if (badge) badge.textContent = size || ''
+  })
   const toggleLabel = document.querySelector('.vc-filters__toggle-label')
-  if (toggleLabel) toggleLabel.textContent = total ? `Mostrar filtros (${total})` : 'Mostrar filtros'
+  if (toggleLabel) toggleLabel.textContent = t('showFilters', total)
 }
 
 function renderResultCount() {
-  document.getElementById('result-count').textContent = `${state.filtered.length} resultado${state.filtered.length === 1 ? '' : 's'}`
+  const el = document.getElementById('result-count')
+  if (el) el.textContent = t('results', state.filtered.length)
 }
 
 function activeFilterEntries() {
   const entries = []
   state.selectedBrandIds.forEach((id) => entries.push({ kind: 'brand', id, label: state.brandsById.get(id)?.display_name || String(id) }))
-  state.selectedMaterialTypeIds.forEach((id) => entries.push({ kind: 'mt', id, label: state.materialTypesById.get(id)?.display_name || String(id) }))
-  state.selectedFileTypes.forEach((id) => {
-    const facet = state.fileTypeFacets.find((f) => f.id === id)
-    entries.push({ kind: 'ft', id, label: facet ? facet.label : (FILE_KIND_BY_ID.get(id)?.label || id) })
-  })
+  state.selectedMaterialTypeIds.forEach((id) => entries.push({ kind: 'mt', id, label: mtName(state.materialTypesById.get(id)) || String(id) }))
+  state.selectedFileTypes.forEach((id) => entries.push({ kind: 'ft', id, label: kindName(id) }))
+  state.selectedLanguages.forEach((id) => entries.push({ kind: 'lang', id, label: languageName(id) }))
   return entries
 }
 
@@ -1665,8 +2252,9 @@ function renderActiveChips() {
   const entries = activeFilterEntries()
   const extras = []
   if (state.searchQuery) extras.push({ label: `“${state.searchQuery}”`, onclick: "document.getElementById('search-input').value='';onSearchInput()" })
-  if (state.newOnly) extras.push({ label: 'Solo novedades', onclick: 'toggleNewOnly(false)' })
-  if (state.favoritesOnly) extras.push({ label: 'Solo favoritos', onclick: 'toggleFavoritesOnly(false)' })
+  if (state.newOnly) extras.push({ label: t('onlyNew'), onclick: 'toggleNewOnly(false)' })
+  if (state.favoritesOnly) extras.push({ label: t('onlyFavs'), onclick: 'toggleFavoritesOnly(false)' })
+  if (state.downloadsOnly) extras.push({ label: t('onlyDownloads'), onclick: 'toggleDownloadsOnly(false)' })
 
   if (!entries.length && !extras.length) {
     container.style.display = 'none'
@@ -1675,16 +2263,17 @@ function renderActiveChips() {
   }
   container.style.display = 'flex'
   const close = icon('icon-close')
+  const removeTitle = escapeHtml(t('removeFilter'))
   const chips = entries.map((e) => `
-    <button type="button" class="vc-active-chip" onclick="removeActiveFilter('${e.kind}', '${escapeHtml(String(e.id))}')" title="Quitar filtro">
+    <button type="button" class="vc-active-chip" onclick="removeActiveFilter('${e.kind}', '${escapeHtml(String(e.id))}')" title="${removeTitle}">
       ${escapeHtml(e.label)} ${close}
     </button>
   `).concat(extras.map((x) => `
-    <button type="button" class="vc-active-chip vc-active-chip--accent" onclick="${x.onclick}" title="Quitar filtro">
+    <button type="button" class="vc-active-chip vc-active-chip--accent" onclick="${x.onclick}" title="${removeTitle}">
       ${escapeHtml(x.label)} ${close}
     </button>
   `))
-  chips.push('<button type="button" class="vc-active-chip vc-active-chip--clear" onclick="clearFilters()">Limpiar todo</button>')
+  chips.push(`<button type="button" class="vc-active-chip vc-active-chip--clear" onclick="clearFilters()">${escapeHtml(t('clearAll'))}</button>`)
   container.innerHTML = chips.join('')
 }
 
@@ -1694,22 +2283,27 @@ function renderActiveChips() {
 function renderGrid() {
   const grid = document.getElementById('asset-grid')
   if (state.filtered.length === 0) {
-    const otherFilters = activeFilterEntries().length > 0 || state.newOnly || state.favoritesOnly
+    const otherFilters = activeFilterEntries().length > 0 || state.newOnly || state.favoritesOnly || state.downloadsOnly
     const hasFilters = otherFilters || state.searchQuery
     const suggestion = state.searchQuery ? correctedQuery(state.searchTokens) : null
-    const message = state.favoritesOnly && state.favorites.size === 0
-      ? 'Aún no tienes favoritos. Pulsa el corazón de cualquier material para guardarlo aquí.'
-      : state.searchQuery
-        ? `No hay materiales para «${escapeHtml(state.searchQuery)}»${otherFilters ? ' con los filtros aplicados' : ''}.`
-        : 'No se encontraron materiales con estos filtros.'
+    const message = state.favoritesOnly && favoriteCount() === 0
+      ? escapeHtml(t('noFavsYet'))
+      : state.downloadsOnly && downloadedIds().size === 0
+        ? escapeHtml(t('noDownloadsYet'))
+        : state.searchQuery
+          ? t('noResultsFor', escapeHtml(state.searchQuery), otherFilters)
+          : escapeHtml(t('noResults'))
+    const suggestionButton = suggestion
+      ? `<button type="button" class="vc-didyoumean" onclick="setSearchQuery(${escapeHtml(JSON.stringify(suggestion))}, { commit: true })">${escapeHtml(suggestion)}</button>`
+      : ''
     grid.innerHTML = `
       <div class="vc-empty" style="grid-column: 1 / -1;">
-        <div class="vc-empty__icon">${icon(state.favoritesOnly ? 'icon-heart' : 'icon-search')}</div>
+        <div class="vc-empty__icon">${icon(state.favoritesOnly ? 'icon-heart' : state.downloadsOnly ? 'icon-download' : 'icon-search')}</div>
         <p>${message}</p>
-        ${suggestion ? `<p class="vc-empty__hint">¿Quizás querías decir <button type="button" class="vc-didyoumean" onclick="setSearchQuery(${escapeHtml(JSON.stringify(suggestion))}, { commit: true })">${escapeHtml(suggestion)}</button>?</p>` : ''}
+        ${suggestion ? `<p class="vc-empty__hint">${t('didYouMean', suggestionButton)}</p>` : ''}
         <div class="vc-empty__actions">
-          ${state.searchQuery && otherFilters ? '<button class="vc-btn vc-btn--primary" onclick="searchEverywhere()">Buscar en todo el catálogo</button>' : ''}
-          ${hasFilters ? '<button class="vc-btn vc-btn--ghost" onclick="clearFilters()">Limpiar filtros</button>' : ''}
+          ${state.searchQuery && otherFilters ? `<button class="vc-btn vc-btn--primary" onclick="searchEverywhere()">${escapeHtml(t('searchEverywhere'))}</button>` : ''}
+          ${hasFilters ? `<button class="vc-btn vc-btn--ghost" onclick="clearFilters()">${escapeHtml(t('clearFilters'))}</button>` : ''}
         </div>
       </div>
     `
@@ -1732,31 +2326,33 @@ function renderCard(asset) {
   const previewSrc = previewSourceFor(asset)
   const isFav = state.favorites.has(asset.id)
   const title = assetTitle(asset)
+  const langCode = assetLanguage(asset)
 
   return `
     <article class="vc-card" style="view-transition-name: asset-${asset.id};">
-      <button type="button" class="vc-card__preview" onclick="openQuickLook(${asset.id})" aria-label="Vista rápida: ${escapeHtml(title)}" style="${previewSrc ? '' : kindTint(asset)}">
+      <button type="button" class="vc-card__preview" onclick="openQuickLook(${asset.id})" aria-label="${escapeHtml(t('quickLookAria', title))}" style="${previewSrc ? '' : kindTint(asset)}">
         ${previewSrc
           ? `<img src="${escapeHtml(previewSrc)}" alt="" loading="lazy" />`
           : kindPlaceholder(asset)}
         <span class="vc-card__badges">
-          <span class="vc-card__filetype">${escapeHtml(fileInfo(asset).extLabel)}</span>
-          ${isNewAsset(asset) ? `<span class="vc-card__new">${icon('icon-sparkles')} Nuevo</span>` : ''}
+          <span class="vc-card__filetype">${escapeHtml(extLabel(asset))}</span>
+          ${langCode ? `<span class="vc-card__lang" title="${escapeHtml(languageName(langCode))}">${escapeHtml(languageShort(langCode))}</span>` : ''}
+          ${isNewAsset(asset) ? `<span class="vc-card__new">${icon('icon-sparkles')} ${escapeHtml(t('newBadge'))}</span>` : ''}
         </span>
-        <span class="vc-card__hint">${icon('icon-eye')} Vista rápida</span>
+        <span class="vc-card__hint">${icon('icon-eye')} ${escapeHtml(t('quickLook'))}</span>
       </button>
-      <button type="button" class="vc-card__favorite" data-fav-for="${asset.id}" aria-pressed="${isFav}" onclick="toggleFavorite(${asset.id})" title="Favorito" aria-label="Favorito">
+      <button type="button" class="vc-card__favorite" data-fav-for="${asset.id}" aria-pressed="${isFav}" onclick="toggleFavorite(${asset.id})" title="${escapeHtml(t('favorite'))}" aria-label="${escapeHtml(t('favorite'))}">
         <svg class="vc-icon ${isFav ? 'vc-icon--fill' : ''}" aria-hidden="true"><use href="#icon-heart"></use></svg>
       </button>
       <div class="vc-card__body">
         <h3 class="vc-card__title"><button type="button" class="vc-card__title-btn" onclick="openQuickLook(${asset.id})">${highlightTokens(title, state.searchTokens)}</button></h3>
         <div class="vc-card__meta">
           ${brand ? `<span class="vc-chip">${escapeHtml(brand.display_name)}</span>` : ''}
-          ${materialType ? `<span class="vc-chip">${escapeHtml(materialType.display_name)}</span>` : ''}
+          ${materialType ? `<span class="vc-chip">${escapeHtml(mtName(materialType))}</span>` : ''}
         </div>
         <div class="vc-card__footer">
           <span class="vc-card__size">${formatFileSize(asset.file_size)}</span>
-          <a class="vc-btn vc-btn--icon vc-btn--ghost" href="${escapeHtml(asset.file_url)}" download title="Descargar" aria-label="Descargar ${escapeHtml(title)}" onclick="trackDownload(${asset.id})">
+          <a class="vc-btn vc-btn--icon vc-btn--ghost" href="${escapeHtml(asset.file_url)}" download title="${escapeHtml(t('download'))}" aria-label="${escapeHtml(t('downloadAria', title))}" onclick="trackDownload(${asset.id})">
             ${icon('icon-download')}
           </a>
         </div>
@@ -1773,11 +2369,11 @@ function updateSentinel() {
   } else if (state.visibleCount >= state.filtered.length) {
     sentinel.style.display = state.filtered.length > PAGE_SIZE ? 'flex' : 'none'
     sentinel.classList.add('vc-scroll-sentinel--end')
-    sentinel.innerHTML = 'Has llegado al final — no hay más materiales que coincidan con estos filtros.'
+    sentinel.textContent = t('endOfList')
   } else {
     sentinel.style.display = 'flex'
     sentinel.classList.remove('vc-scroll-sentinel--end')
-    sentinel.innerHTML = '<div class="vc-spinner"></div> Cargando más materiales…'
+    sentinel.innerHTML = `<div class="vc-spinner"></div> ${escapeHtml(t('loadingMore'))}`
   }
 }
 
@@ -1823,14 +2419,15 @@ function openQuickLook(assetId) {
 
 function closeQuickLook() {
   const drawer = document.getElementById('quicklook')
-  if (drawer.hidden) return
+  if (!drawer || drawer.hidden) return
   drawer.classList.remove('is-open')
   state.openAssetId = null
   document.body.classList.remove('vc-no-scroll')
   writeUrlState()
   quickLookCloseTimer = setTimeout(() => {
     drawer.hidden = true
-    document.getElementById('ql-body').innerHTML = '' // stops any playing video
+    const body = document.getElementById('ql-body')
+    if (body) body.innerHTML = '' // stops any playing video
   }, prefersReducedMotion ? 0 : 300)
   if (lastFocusBeforeOverlay && document.contains(lastFocusBeforeOverlay)) lastFocusBeforeOverlay.focus({ preventScroll: true })
 }
@@ -1850,11 +2447,11 @@ function quickLookPreview(asset) {
   }
   if (thumb) return `<img src="${thumb}" alt="" />`
   if (isImageType(asset.file_type)) return `<img src="${url}" alt="" />`
-  if (normalizeFileType(asset.file_type).includes('pdf')) return `<iframe src="${url}#view=FitH" title="Vista previa del PDF" loading="lazy"></iframe>`
+  if (normalizeFileType(asset.file_type).includes('pdf')) return `<iframe src="${url}#view=FitH" title="${escapeHtml(t('pdfPreview'))}" loading="lazy"></iframe>`
   return `
     <div class="vc-ql__placeholder">
       ${kindPlaceholder(asset, '3rem')}
-      <span>${escapeHtml(fileInfo(asset).kindLabel)} (${escapeHtml(fileInfo(asset).extLabel)}) · sin vista previa, descárgalo para abrirlo</span>
+      <span>${escapeHtml(t('noPreview', kindName(fileInfo(asset).kind), extLabel(asset)))}</span>
     </div>
   `
 }
@@ -1878,28 +2475,31 @@ function renderQuickLook(asset) {
   const index = state.filtered.findIndex((a) => a.id === asset.id)
   const nav = document.getElementById('ql-nav')
   nav.style.visibility = index === -1 || state.filtered.length < 2 ? 'hidden' : 'visible'
-  document.getElementById('ql-position').textContent = index === -1 ? '' : `${index + 1} de ${state.filtered.length}`
+  document.getElementById('ql-position').textContent = index === -1 ? '' : t('position', index + 1, state.filtered.length)
 
   const title = assetTitle(asset)
   const isFav = state.favorites.has(asset.id)
+  const info = fileInfo(asset)
   const materialType = state.materialTypesById.get(asset.material_type_id)
+  const langCode = assetLanguage(asset)
   const brandChips = Array.from(assetBrandIds(asset))
     .map((id) => state.brandsById.get(id))
     .filter(Boolean)
-    .map((b) => `<button type="button" class="vc-chip vc-chip--link" onclick="closeQuickLook(); setOnlyFilter('brand', ${b.id})" title="Ver todo de ${escapeHtml(b.display_name)}">${escapeHtml(b.display_name)}</button>`)
+    .map((b) => `<button type="button" class="vc-chip vc-chip--link" onclick="closeQuickLook(); setOnlyFilter('brand', ${b.id})" title="${escapeHtml(t('seeAllOf', b.display_name))}">${escapeHtml(b.display_name)}</button>`)
     .join('')
   const related = relatedAssets(asset)
   const size = formatFileSize(asset.file_size)
   // Only formats a browser can show; the rest just download.
-  const canOpenOriginal = ['pdf', 'imagen', 'video', 'audio'].includes(fileInfo(asset).kind)
+  const canOpenOriginal = ['pdf', 'imagen', 'video', 'audio'].includes(info.kind)
 
   document.getElementById('ql-body').innerHTML = `
     <div class="vc-ql__preview">${quickLookPreview(asset)}</div>
     <div class="vc-ql__content">
       <div>
         <div class="vc-ql__badges">
-          <span class="vc-ql__badge" style="background:${fileInfo(asset).color};">${icon(fileInfo(asset).icon)} ${escapeHtml(fileInfo(asset).extLabel)}</span>
-          ${isNewAsset(asset) ? `<span class="vc-ql__badge vc-ql__badge--new">${icon('icon-sparkles')} Nuevo</span>` : ''}
+          <span class="vc-ql__badge" style="background:${info.color};">${icon(info.icon)} ${escapeHtml(extLabel(asset))}</span>
+          ${langCode ? `<span class="vc-ql__badge vc-ql__badge--lang">${escapeHtml(languageShort(langCode))}</span>` : ''}
+          ${isNewAsset(asset) ? `<span class="vc-ql__badge vc-ql__badge--new">${icon('icon-sparkles')} ${escapeHtml(t('newBadge'))}</span>` : ''}
         </div>
         <h2 class="vc-ql__title" id="ql-title">${escapeHtml(title)}</h2>
         ${asset.description ? `<p class="vc-ql__desc">${escapeHtml(asset.description)}</p>` : ''}
@@ -1907,28 +2507,31 @@ function renderQuickLook(asset) {
 
       <div class="vc-ql__actions">
         <a class="vc-btn vc-btn--primary" href="${escapeHtml(asset.file_url)}" download onclick="trackDownload(${asset.id})">
-          ${icon('icon-download')} Descargar${size ? ` · ${size}` : ''}
+          ${icon('icon-download')} ${escapeHtml(t('download'))}${size ? ` · ${size}` : ''}
         </a>
-        <button type="button" class="vc-btn vc-btn--ghost" onclick="copyAssetLink(${asset.id})">${icon('icon-link')} Copiar enlace</button>
-        ${canOpenOriginal ? `<a class="vc-btn vc-btn--ghost" href="${escapeHtml(asset.file_url)}" target="_blank" rel="noopener">${icon('icon-external')} Abrir</a>` : ''}
-        <button type="button" class="vc-btn vc-btn--ghost vc-btn--icon vc-ql__fav" data-fav-for="${asset.id}" aria-pressed="${isFav}" onclick="toggleFavorite(${asset.id})" title="Favorito" aria-label="Favorito">
+        <button type="button" class="vc-btn vc-btn--ghost" onclick="copyAssetLink(${asset.id})">${icon('icon-link')} ${escapeHtml(t('copyLink'))}</button>
+        ${canOpenOriginal ? `<a class="vc-btn vc-btn--ghost" href="${escapeHtml(asset.file_url)}" target="_blank" rel="noopener">${icon('icon-external')} ${escapeHtml(t('open'))}</a>` : ''}
+        <button type="button" class="vc-btn vc-btn--ghost vc-btn--icon vc-ql__fav" data-fav-for="${asset.id}" aria-pressed="${isFav}" onclick="toggleFavorite(${asset.id})" title="${escapeHtml(t('favorite'))}" aria-label="${escapeHtml(t('favorite'))}">
           <svg class="vc-icon ${isFav ? 'vc-icon--fill' : ''}" aria-hidden="true"><use href="#icon-heart"></use></svg>
         </button>
       </div>
 
       <dl class="vc-ql__meta">
-        <div><dt>Línea de producto</dt><dd>${brandChips || '—'}</dd></div>
-        <div><dt>Categoría</dt><dd>${materialType
-          ? `<button type="button" class="vc-chip vc-chip--link" onclick="closeQuickLook(); setOnlyFilter('mt', ${materialType.id})" title="Ver toda la categoría">${escapeHtml(materialType.display_name)}</button>`
+        <div><dt>${escapeHtml(t('metaLine'))}</dt><dd>${brandChips || '—'}</dd></div>
+        <div><dt>${escapeHtml(t('metaCategory'))}</dt><dd>${materialType
+          ? `<button type="button" class="vc-chip vc-chip--link" onclick="closeQuickLook(); setOnlyFilter('mt', ${materialType.id})" title="${escapeHtml(t('seeCategory'))}">${escapeHtml(mtName(materialType))}</button>`
           : '—'}</dd></div>
-        <div><dt>Formato</dt><dd>${escapeHtml(fileInfo(asset).kindLabel)}${fileInfo(asset).ext ? ` · ${escapeHtml(fileInfo(asset).extLabel)}` : ''}${size ? ` · ${size}` : ''}</dd></div>
-        <div><dt>Publicado</dt><dd>${formatDate(asset.created_at)}</dd></div>
-        ${asset.original_filename ? `<div class="vc-ql__meta-wide"><dt>Archivo</dt><dd class="vc-ql__filename">${escapeHtml(asset.original_filename)}</dd></div>` : ''}
+        <div><dt>${escapeHtml(t('metaFormat'))}</dt><dd>${escapeHtml(kindName(info.kind))}${info.ext ? ` · ${escapeHtml(extLabel(asset))}` : ''}${size ? ` · ${size}` : ''}</dd></div>
+        <div><dt>${escapeHtml(t('metaLanguage'))}</dt><dd>${langCode
+          ? `<button type="button" class="vc-chip vc-chip--link" onclick="closeQuickLook(); setOnlyFilter('lang', '${escapeHtml(langCode)}')">${escapeHtml(languageName(langCode))}</button>`
+          : '—'}</dd></div>
+        <div><dt>${escapeHtml(t('metaPublished'))}</dt><dd>${formatDate(asset.created_at)}</dd></div>
+        ${asset.original_filename ? `<div class="vc-ql__meta-wide"><dt>${escapeHtml(t('metaFile'))}</dt><dd class="vc-ql__filename">${escapeHtml(asset.original_filename)}</dd></div>` : ''}
       </dl>
 
       ${related.length ? `
         <section>
-          <h3 class="vc-ql__section-title">Materiales relacionados</h3>
+          <h3 class="vc-ql__section-title">${escapeHtml(t('related'))}</h3>
           <div class="vc-ql__related">
             ${related.map((r) => {
               const src = previewSourceFor(r)
@@ -1938,7 +2541,7 @@ function renderQuickLook(asset) {
                   <span class="vc-related__thumb"${src ? '' : ` style="${kindTint(r)}"`}>${src ? `<img src="${escapeHtml(src)}" alt="" loading="lazy" />` : kindPlaceholder(r, '1.4rem')}</span>
                   <span class="vc-related__text">
                     <span class="vc-related__title">${escapeHtml(assetTitle(r))}</span>
-                    <span class="vc-related__meta">${escapeHtml(fileInfo(r).extLabel)}${rBrand ? ` · ${escapeHtml(rBrand.display_name)}` : ''}</span>
+                    <span class="vc-related__meta">${escapeHtml(extLabel(r))}${rBrand ? ` · ${escapeHtml(rBrand.display_name)}` : ''}</span>
                   </span>
                 </button>
               `
@@ -1952,7 +2555,7 @@ function renderQuickLook(asset) {
 }
 
 // ============================================
-// Command palette (⌘K / Ctrl+K, or "/")
+// Command palette (⌘K / Ctrl+K)
 // ============================================
 let paletteItems = []
 let paletteIndex = 0
@@ -1972,7 +2575,7 @@ function openPalette() {
 
 function closePalette() {
   const palette = document.getElementById('palette')
-  if (palette.hidden) return
+  if (!palette || palette.hidden) return
   palette.classList.remove('is-open')
   palette.hidden = true
   if (lastFocusBeforeOverlay && document.contains(lastFocusBeforeOverlay)) lastFocusBeforeOverlay.focus({ preventScroll: true })
@@ -1984,25 +2587,26 @@ function buildPaletteItems(rawQuery) {
 
   if (!query) {
     const newCount = state.allAssets.filter(isNewAsset).length
-    if (newCount) items.push({ group: 'Accesos rápidos', icon: 'icon-sparkles', label: `Novedades de los últimos ${NEW_WINDOW_DAYS} días`, hint: `${newCount} materiales`, run: () => toggleNewOnly(true) })
+    if (newCount) items.push({ group: t('paletteQuick'), icon: 'icon-sparkles', label: t('paletteNews', NEW_WINDOW_DAYS), hint: t('nMaterials', newCount), run: () => toggleNewOnly(true) })
     const favCount = favoriteCount()
-    if (favCount) items.push({ group: 'Accesos rápidos', icon: 'icon-heart', label: 'Mis favoritos', hint: `${favCount} guardados`, run: () => toggleFavoritesOnly(true) })
+    if (favCount) items.push({ group: t('paletteQuick'), icon: 'icon-heart', label: t('favorites'), hint: t('nSaved', favCount), run: () => toggleFavoritesOnly(true) })
+    const dlCount = downloadedIds().size
+    if (dlCount) items.push({ group: t('paletteQuick'), icon: 'icon-download', label: t('downloads'), hint: t('nDownloaded', dlCount), run: () => toggleDownloadsOnly(true) })
     ;[...state.allAssets]
       .sort((a, b) => (parseDate(b.created_at) || 0) - (parseDate(a.created_at) || 0))
       .slice(0, 6)
-      .forEach((asset) => items.push(assetPaletteItem(asset, 'Subidos recientemente', [])))
+      .forEach((asset) => items.push(assetPaletteItem(asset, t('recentUploads'), [])))
     return items
   }
 
   const tokens = parseQuery(rawQuery)
-  const kindGroup = { brand: 'Líneas de producto', mt: 'Categorías', ft: 'Formatos' }
-  const kindOrder = { brand: 0, mt: 1, ft: 2 }
+  const kindOrder = { brand: 0, mt: 1, ft: 2, lang: 3 }
   filterSuggestions(tokens)
     .slice(0, 5)
     .sort((a, b) => kindOrder[a.kind] - kindOrder[b.kind] || b.score - a.score)
     .forEach((f) => items.push({
-      group: kindGroup[f.kind], icon: f.icon, label: f.label, labelHtml: highlightTokens(f.label, tokens),
-      hint: `${f.count} materiales`, run: () => setOnlyFilter(f.kind, f.id),
+      group: t(`paletteGroup_${f.kind}`), icon: f.icon, label: f.label, labelHtml: highlightTokens(f.label, tokens),
+      hint: t('nMaterials', f.count), run: () => setOnlyFilter(f.kind, f.id),
     }))
 
   state.allAssets
@@ -2010,7 +2614,7 @@ function buildPaletteItems(rawQuery) {
     .filter((r) => r.score > 0)
     .sort((x, y) => y.score - x.score || (parseDate(y.asset.created_at) || 0) - (parseDate(x.asset.created_at) || 0))
     .slice(0, 8)
-    .forEach((r) => items.push(assetPaletteItem(r.asset, 'Materiales', tokens)))
+    .forEach((r) => items.push(assetPaletteItem(r.asset, t('materials'), tokens)))
 
   return items
 }
@@ -2025,8 +2629,8 @@ function assetPaletteItem(asset, group, tokens) {
     iconColor: fileInfo(asset).color,
     label: title,
     labelHtml: highlightTokens(title, tokens),
-    hint: [fileInfo(asset).extLabel, brand && brand.display_name, formatFileSize(asset.file_size)].filter(Boolean).join(' · '),
-    action: 'Vista rápida',
+    hint: [extLabel(asset), brand && brand.display_name, formatFileSize(asset.file_size)].filter(Boolean).join(' · '),
+    action: t('quickLook'),
     run: () => openQuickLook(asset.id),
   }
 }
@@ -2039,12 +2643,13 @@ function renderPaletteResults() {
 
   if (!paletteItems.length) {
     const suggestion = correctedQuery(parseQuery(rawQuery))
+    const button = suggestion
+      ? `<button type="button" class="vc-didyoumean" onclick="document.getElementById('palette-input').value = ${escapeHtml(JSON.stringify(suggestion))}; renderPaletteResults(); document.getElementById('palette-input').focus()">${escapeHtml(suggestion)}</button>`
+      : ''
     results.innerHTML = `
       <div class="vc-palette__empty">
-        Nada coincide con “${escapeHtml(rawQuery)}”.
-        ${suggestion
-          ? `¿Quizás querías decir <button type="button" class="vc-didyoumean" onclick="document.getElementById('palette-input').value = ${escapeHtml(JSON.stringify(suggestion))}; renderPaletteResults(); document.getElementById('palette-input').focus()">${escapeHtml(suggestion)}</button>?`
-          : 'Prueba con el nombre de una línea, una categoría o un formato (p. ej. “pdf”).'}
+        ${escapeHtml(t('nothingMatches', rawQuery))}
+        ${suggestion ? t('didYouMean', button) : escapeHtml(t('tryHint'))}
       </div>`
     return
   }
@@ -2061,7 +2666,7 @@ function renderPaletteResults() {
           <span class="vc-palette__item-label">${item.labelHtml || escapeHtml(item.label)}</span>
           ${item.hint ? `<span class="vc-palette__item-hint">${escapeHtml(item.hint)}</span>` : ''}
         </span>
-        <span class="vc-palette__item-action">${escapeHtml(item.action || 'Aplicar')} ↵</span>
+        <span class="vc-palette__item-action">${escapeHtml(item.action || t('apply'))} ↵</span>
       </button>`
   }).join('')
 }
@@ -2150,9 +2755,14 @@ function onGlobalKeydown(event) {
     return
   }
 
+  if (event.key === 'Escape') closeAccountMenu()
+
+  // "/" jumps to the main search box.
   if (event.key === '/' && !isTypingTarget(event.target)) {
     event.preventDefault()
-    openPalette()
+    const input = document.getElementById('search-input')
+    input.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'center' })
+    input.focus({ preventScroll: true })
   }
 }
 
@@ -2182,13 +2792,13 @@ async function copyViewLink() {
   const qs = currentViewParams({ includeAsset: false }).toString()
   const url = `${window.location.origin}${window.location.pathname}${qs ? `?${qs}` : ''}`
   const ok = await copyText(url)
-  showToast(ok ? 'Enlace copiado: quien lo abra verá esta misma vista filtrada.' : 'No se pudo copiar. Copia la dirección de la barra del navegador.')
+  showToast(t(ok ? 'viewLinkCopied' : 'copyFailedAddress'))
 }
 
 async function copyAssetLink(assetId) {
   const url = `${window.location.origin}${window.location.pathname}?asset=${assetId}`
   const ok = await copyText(url)
-  showToast(ok ? 'Enlace al material copiado' : 'No se pudo copiar el enlace')
+  showToast(t(ok ? 'assetLinkCopied' : 'assetLinkFailed'))
 }
 
 let toastTimer = null

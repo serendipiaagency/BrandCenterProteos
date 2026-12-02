@@ -161,13 +161,15 @@
       // No materials: must not appear in the filter panel.
       { id: 6, name: 'fibrorestil', display_name: 'FIBRORESTIL', palette: ['#3b414c', '#a3abb8'] },
     ]
+    // Same shape as /api/public/material-types: display_name is the English
+    // name, display_name_es the Spanish one.
     const DEMO_TYPES = [
-      { id: 10, name: 'commercial', display_name: 'Materiales Comerciales' },
-      { id: 11, name: 'social', display_name: 'Redes Sociales' },
-      { id: 12, name: 'logos', display_name: 'Logotipos' },
-      { id: 13, name: 'video', display_name: 'Vídeo' },
-      { id: 14, name: 'packshots', display_name: 'Packshots' },
-      { id: 15, name: 'training', display_name: 'Formación' },
+      { id: 10, name: 'sales_materials', display_name: 'Sales Materials', display_name_es: 'Materiales Comerciales' },
+      { id: 11, name: 'social', display_name: 'Social Media', display_name_es: 'Redes Sociales' },
+      { id: 12, name: 'logo', display_name: 'Logo', display_name_es: 'Logotipos' },
+      { id: 13, name: 'video', display_name: 'Video', display_name_es: 'Vídeos' },
+      { id: 14, name: 'packshots', display_name: 'Packshots', display_name_es: 'Packshots' },
+      { id: 15, name: 'training', display_name: 'Training Materials', display_name_es: 'Materiales de Formación' },
     ]
 
     function svgThumb(brand, categoryLabel) {
@@ -232,6 +234,7 @@
       // type, and an Illustrator file stored as application/postscript.
       ['VELURIA — Lona 225×225 cm (editable)', [1], 10, 'psb', 310, 16, 'Archivo editable de Photoshop para imprenta.', false],
       ['PBSerum — Logotipo corporativo (Illustrator)', [5], 12, 'ai', 1.2, 75, '', false],
+      ['REVEAL — Folheto tratamento PT', [3], 10, 'pdf', 3.4, 22, 'Versão em português.', true],
     ]
     // Same MIME strings production stores (see the assets table).
     const DEMO_MIME = {
@@ -243,7 +246,9 @@
     const DEMO_ASSETS = ROWS.map(([title, brandIds, typeId, fileType, sizeMb, age, description, hasThumb], i) => {
       const brand = DEMO_BRANDS.find((b) => b.id === brandIds[0])
       const category = DEMO_TYPES.find((t) => t.id === typeId)
-      const thumb = hasThumb ? svgThumb(brand, category.display_name) : null
+      const thumb = hasThumb ? svgThumb(brand, category.display_name_es) : null
+      // Content language like production's assets.language (ESP/ENG/POR).
+      const language = /\bEN\b|English/.test(title) ? 'ENG' : /\bPT\b|Portugu/.test(title) ? 'POR' : i % 4 === 3 ? 'ENG' : 'ESP'
       const isImage = ['jpg', 'png', 'svg'].includes(fileType)
       return {
         id: 500 + i,
@@ -258,6 +263,7 @@
         brand_id: brandIds[0],
         brand_ids: brandIds,
         material_type_id: typeId,
+        language,
         region: 'GLOBAL',
         regions: ['GLOBAL'],
         labels: [],

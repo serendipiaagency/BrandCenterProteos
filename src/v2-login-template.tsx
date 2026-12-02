@@ -17,7 +17,7 @@ export const V2LoginPage: FC = () => {
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
         <link href="/static/v2/tokens.css?v=2" rel="stylesheet" />
-        <link href="/static/v2/components.css?v=5" rel="stylesheet" />
+        <link href="/static/v2/components.css?v=6" rel="stylesheet" />
         <link href="/static/v2/login.css?v=1" rel="stylesheet" />
       </head>
       <body class="lg-body">
