@@ -3986,7 +3986,7 @@ app.get('/admin', (c) => {
       <body>
         <div id="app"></div>
         <script src="/static/app.js?v=31"></script>
-        <script src="/static/v2/admin-tools.js?v=1"></script>
+        <script src="/static/v2/admin-tools.js?v=2"></script>
       </body>
     </html>
   )

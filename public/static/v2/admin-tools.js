@@ -135,11 +135,30 @@
           cleanup()
           reject(new Error('El navegador no puede leer este vídeo'))
         }
+        // Videos often open on black: try a few points and keep the first
+        // frame that isn't (almost) black.
+        let points = []
         video.onloadeddata = () => {
           const d = video.duration
-          video.currentTime = Number.isFinite(d) && d > 0 ? Math.min(1.5, d / 10) : 0.5
+          points = Number.isFinite(d) && d > 0 ? [Math.min(1.5, d / 10), d * 0.25, d * 0.5, d * 0.75] : [0.5]
+          video.currentTime = points.shift()
+        }
+        const isDark = () => {
+          const probe = document.createElement('canvas')
+          probe.width = 32
+          probe.height = 18
+          const ctx = probe.getContext('2d')
+          ctx.drawImage(video, 0, 0, probe.width, probe.height)
+          const px = ctx.getImageData(0, 0, probe.width, probe.height).data
+          let sum = 0
+          for (let i = 0; i < px.length; i += 4) sum += px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114
+          return sum / (px.length / 4) < 14
         }
         video.onseeked = async () => {
+          if (points.length && isDark()) {
+            video.currentTime = points.shift()
+            return
+          }
           try {
             const blob = await this.toBlob(video)
             cleanup()

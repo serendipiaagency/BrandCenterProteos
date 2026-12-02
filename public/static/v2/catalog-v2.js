@@ -454,13 +454,10 @@ const checkAuth = async () => {
   const redirectTarget = encodeURIComponent(window.location.pathname + window.location.search)
   const loginUrl = `/login?redirect=${redirectTarget}`
 
-  if (!token) {
-    window.location.href = loginUrl
-    return false
-  }
-
+  // No saved token is fine if the browser holds a session cookie (e.g.
+  // signed in through /admin): the server checks either.
   try {
-    const response = await axios.post('/api/public/verify-token', { token })
+    const response = await axios.post('/api/public/verify-token', token ? { token } : {})
     if (!response.data.valid) {
       storageRemove('catalog_token')
       storageRemove('catalog_user')
