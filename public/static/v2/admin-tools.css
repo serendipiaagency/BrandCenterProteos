@@ -96,7 +96,7 @@
 .bc-mu-progress { height: 4px; border-radius: 4px; background: var(--gray-100, #eef1f5); margin: .6rem 0; overflow: hidden; }
 .bc-mu-progress span { display: block; height: 100%; background: var(--accent-500, #0071f2); transition: width .2s; }
 .bc-mu-msg { margin: 0 0 .5rem; font-size: .8125rem; color: var(--color-error, #b42318); }
-.bc-auto { font-size: .65rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--accent-600, #005ed0); background: var(--accent-50, #eef5ff); border-radius: 4px; padding: 0 .3rem; margin-left: .25rem; }
+.bc-auto { align-self: flex-start; display: inline-block; font-size: .65rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--accent-600, #005ed0); background: var(--accent-50, #eef5ff); border-radius: 4px; padding: 0 .3rem; margin-left: .25rem; }
 .bc-status { font-size: .75rem; font-weight: 600; padding: .2rem .55rem; border-radius: 999px; white-space: nowrap; background: var(--gray-100, #eef1f5); color: var(--gray-700, #3d4653); }
 .bc-status.is-busy { background: var(--accent-50, #eef5ff); color: var(--accent-700, #0050b3); }
 .bc-status.is-done { background: var(--color-success-bg, #e9f7ef); color: var(--color-success, #1a7f45); }

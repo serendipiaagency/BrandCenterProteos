@@ -3978,7 +3978,7 @@ app.get('/admin', (c) => {
         {/* v2 look: tokens + a theme layer over the existing admin classes */}
         <link href="/static/v2/tokens.css?v=3" rel="stylesheet" />
         <link href="/static/v2/admin-theme.css?v=3" rel="stylesheet" />
-        <link href="/static/v2/admin-tools.css?v=1" rel="stylesheet" />
+        <link href="/static/v2/admin-tools.css?v=2" rel="stylesheet" />
         <script src="https://cdn.tailwindcss.com"></script>
         <script src="https://cdn.jsdelivr.net/npm/axios@1.6.0/dist/axios.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
