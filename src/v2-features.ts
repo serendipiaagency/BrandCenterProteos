@@ -387,7 +387,7 @@ export function registerV2Features(app: any) {
 
   app.get('/api/admin/catalog-quality', async (c: any) => {
     const db: D1Database = c.env.DB
-    const [{ assets, lines }, { results: dl }] = await Promise.all([
+    const [{ assets: everything, lines, targeting }, { results: dl }] = await Promise.all([
       loadAssets(db),
       db.prepare(`SELECT asset_id, MAX(timestamp) AS last_download, COUNT(*) AS downloads FROM analytics_events WHERE event_type = 'download' GROUP BY asset_id`).all<any>(),
     ])
@@ -405,6 +405,9 @@ export function registerV2Features(app: any) {
       ...extra,
     })
     const blank = (v: unknown) => v === null || v === undefined || String(v).trim() === '' || String(v).trim() === '[]'
+    // Checks look at published materials; drafts are listed on their own.
+    const drafts = everything.filter((a) => a.status === 'draft')
+    const assets = everything.filter((a) => a.status !== 'draft')
 
     const titleCount = new Map<string, number>()
     for (const a of assets) {
@@ -427,7 +430,7 @@ export function registerV2Features(app: any) {
           .filter(({ a, named }) => named && a.language && !sameLanguage(named, a.language))
           .map(({ a, named }) => item(a, { note: `Guardado: ${a.language} · Nombre del archivo: ${named}` })),
       },
-      { id: 'no_region', severity: 'low', items: assets.filter((a) => blank(a.region)).map((a) => item(a)) },
+      { id: 'no_countries', severity: 'high', items: assets.filter((a) => a.visibility !== 'private' && !(targeting.countries.get(a.id) || []).length).map((a) => item(a)) },
       { id: 'no_description', severity: 'low', items: assets.filter((a) => blank(a.description)).map((a) => item(a)) },
       {
         id: 'duplicate_title',
@@ -437,7 +440,7 @@ export function registerV2Features(app: any) {
           .sort((a, b) => String(a.title).localeCompare(String(b.title)))
           .map((a) => item(a)),
       },
-      { id: 'draft', severity: 'info', items: assets.filter((a) => a.status === 'draft').map((a) => item(a)) },
+      { id: 'draft', severity: 'info', items: drafts.map((a) => item(a)) },
       {
         id: 'never_downloaded',
         severity: 'info',
@@ -448,9 +451,9 @@ export function registerV2Features(app: any) {
       { id: 'huge_file', severity: 'info', items: assets.filter((a) => Number(a.file_size) > 500 * 1024 * 1024).map((a) => item(a)) },
     ]
     const weights: Record<string, number> = { high: 3, medium: 2, low: 1, info: 0 }
-    const maxPenalty = assets.length * (3 + 3 + 2 + 2 + 2 + 1 + 1 + 2)
+    const maxPenalty = assets.length * (3 + 3 + 3 + 2 + 2 + 2 + 1 + 2)
     const penalty = checks.reduce((sum, ch) => sum + ch.items.length * weights[ch.severity], 0)
     const score = assets.length ? Math.max(0, Math.round(100 - (penalty / maxPenalty) * 100)) : 100
-    return c.json({ total: assets.length, score, checks: checks.map((ch) => ({ ...ch, count: ch.items.length })) })
+    return c.json({ total: assets.length, drafts: drafts.length, score, checks: checks.map((ch) => ({ ...ch, count: ch.items.length })) })
   })
 }

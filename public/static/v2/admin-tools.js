@@ -631,7 +631,7 @@
     no_language: ['Sin idioma', 'No aparecen al filtrar por idioma.'],
     duplicate_title: ['Títulos repetidos', 'Difíciles de distinguir en búsquedas y listas.'],
     language_mismatch: ['Idioma distinto al del nombre', 'El nombre del archivo indica otro idioma: revisa cuál es el correcto.'],
-    no_region: ['Sin región', 'Se tratan como globales.'],
+    no_countries: ['Sin países', 'No lo ve ningún distribuidor: elige sus países.'],
     no_description: ['Sin descripción', 'La búsqueda tiene menos texto con el que encontrarlos.'],
     draft: ['En borrador', 'Solo los ve el equipo interno.'],
     never_downloaded: ['Sin descargas en un año', 'Candidatos a revisar, actualizar o archivar.'],
