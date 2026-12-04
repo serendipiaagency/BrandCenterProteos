@@ -5,7 +5,7 @@
 //
 // Tables: migrations/0010_v2_favorites_kits.sql.
 
-import { canSeeAsset, isStaff, type SessionUser } from './security'
+import { canSeeAsset, isStaff, loadTargeting, type SessionUser, type Targeting } from './security'
 
 type AssetRow = {
   id: number
@@ -22,17 +22,19 @@ type AssetRow = {
   region: string | null
   language: string | null
   status: string | null
+  visibility: string | null
   created_at: string | null
 }
 
 const ASSET_COLUMNS = `a.id, a.title, a.original_filename, a.description, a.filename, a.file_type, a.file_size,
-  a.file_url, a.thumbnail_url, a.brand_id, a.material_type_id, a.region, a.language, a.status, a.created_at`
+  a.file_url, a.thumbnail_url, a.brand_id, a.material_type_id, a.region, a.language, a.status, a.visibility, a.created_at`
 
 // All assets plus their secondary lines, loaded once per request.
-async function loadAssets(db: D1Database): Promise<{ assets: AssetRow[]; lines: Map<number, number[]> }> {
-  const [{ results: assets }, { results: links }] = await Promise.all([
+async function loadAssets(db: D1Database): Promise<{ assets: AssetRow[]; lines: Map<number, number[]>; targeting: Targeting }> {
+  const [{ results: assets }, { results: links }, targeting] = await Promise.all([
     db.prepare(`SELECT ${ASSET_COLUMNS} FROM assets a`).all<AssetRow>(),
     db.prepare('SELECT asset_id, brand_id FROM asset_brands').all<{ asset_id: number; brand_id: number }>(),
+    loadTargeting(db),
   ])
   const lines = new Map<number, number[]>()
   for (const link of links || []) {
@@ -40,11 +42,11 @@ async function loadAssets(db: D1Database): Promise<{ assets: AssetRow[]; lines: 
     list.push(Number(link.brand_id))
     lines.set(link.asset_id, list)
   }
-  return { assets: assets || [], lines }
+  return { assets: assets || [], lines, targeting }
 }
 
-function visibleTo(user: SessionUser, assets: AssetRow[], lines: Map<number, number[]>): AssetRow[] {
-  return assets.filter((a) => canSeeAsset(user, a, lines.get(a.id) || []))
+function visibleTo(user: SessionUser, assets: AssetRow[], lines: Map<number, number[]>, targeting: Targeting): AssetRow[] {
+  return assets.filter((a) => canSeeAsset(user, a, lines.get(a.id) || [], targeting))
 }
 
 function slugify(text: string): string {
@@ -112,6 +114,9 @@ export function registerV2Features(app: any) {
       lastSeenAt: state?.last_seen_at || null,
       digestOptIn: state ? state.digest_opt_in === 1 : true,
       isStaff: isStaff(user),
+      canManageAssets: user.permissions.includes('assets.manage'),
+      materialLanguages: user.materialLanguages,
+      impersonatedBy: user.impersonatedBy || null,
     })
   })
 
@@ -182,8 +187,8 @@ export function registerV2Features(app: any) {
   // empty for them are hidden.
   app.get('/api/public/kits', async (c: any) => {
     const user: SessionUser = c.get('user')
-    const [kits, { assets, lines }] = await Promise.all([kitRows(c.env.DB), loadAssets(c.env.DB)])
-    const visible = new Set(visibleTo(user, assets, lines).map((a) => a.id))
+    const [kits, { assets, lines, targeting }] = await Promise.all([kitRows(c.env.DB), loadAssets(c.env.DB)])
+    const visible = new Set(visibleTo(user, assets, lines, targeting).map((a) => a.id))
     const out = kits
       .map((k: any) => ({
         id: k.id,
@@ -275,8 +280,13 @@ export function registerV2Features(app: any) {
     return String(code || '').toUpperCase().startsWith('ES') ? 'es' : 'en'
   }
 
-  async function digestFor(c: any, userRow: any, days: number, data?: { assets: AssetRow[]; lines: Map<number, number[]> }) {
-    const { assets, lines } = data || (await loadAssets(c.env.DB))
+  async function digestFor(c: any, userRow: any, days: number, data?: { assets: AssetRow[]; lines: Map<number, number[]>; targeting: Targeting }, userCountries?: Map<number, string[]>) {
+    const { assets, lines, targeting } = data || (await loadAssets(c.env.DB))
+    let countries = userCountries?.get(userRow.id)
+    if (!countries) {
+      const { results } = await c.env.DB.prepare('SELECT country_code FROM user_countries WHERE user_id = ?').bind(userRow.id).all()
+      countries = (results || []).map((r: any) => String(r.country_code))
+    }
     let brandsAccess: number[] = []
     try {
       brandsAccess = JSON.parse(userRow.brands_access || '[]').map(Number)
@@ -290,9 +300,9 @@ export function registerV2Features(app: any) {
     } catch {
       regions = userRow.region ? [String(userRow.region)] : []
     }
-    const sessionLike: SessionUser = { ...userRow, brandsAccess, regions }
+    const sessionLike: SessionUser = { ...userRow, brandsAccess, regions, countries, permissions: [], scope: 'all', materialLanguages: [] }
     const since = Date.now() - days * 86400000
-    const fresh = visibleTo(sessionLike, assets, lines)
+    const fresh = visibleTo(sessionLike, assets, lines, targeting)
       .filter((a) => a.status !== 'draft' && a.created_at && Date.parse(a.created_at.replace(' ', 'T') + 'Z') >= since)
       .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
     return { user: sessionLike, assets: fresh }
@@ -328,9 +338,15 @@ export function registerV2Features(app: any) {
 
   // Who would receive the digest for the period, and how many materials each.
   app.get('/api/admin/digest', async (c: any) => {
-    if (c.get('user')?.role !== 'admin') return c.json({ error: 'Forbidden' }, 403)
     const days = Math.min(Math.max(Number(c.req.query('days')) || 7, 1), 60)
     const data = await loadAssets(c.env.DB)
+    const { results: uc } = await c.env.DB.prepare('SELECT user_id, country_code FROM user_countries').all()
+    const userCountries = new Map<number, string[]>()
+    for (const r of uc || []) {
+      const list = userCountries.get(r.user_id) || []
+      list.push(String(r.country_code))
+      userCountries.set(r.user_id, list)
+    }
     const { results: users } = await c.env.DB.prepare(`
       SELECT u.id, u.email, u.name, u.role, u.region, u.country, u.language, u.brands_access,
              COALESCE(s.digest_opt_in, 1) AS digest_opt_in
@@ -339,7 +355,7 @@ export function registerV2Features(app: any) {
     `).all()
     const rows = []
     for (const u of users || []) {
-      const { assets } = await digestFor(c, u, days, data)
+      const { assets } = await digestFor(c, u, days, data, userCountries)
       rows.push({ id: u.id, name: u.name, email: u.email, role: u.role, language: digestLanguage(u.language), optIn: u.digest_opt_in === 1, count: assets.length })
     }
     rows.sort((a, b) => b.count - a.count)
@@ -352,7 +368,6 @@ export function registerV2Features(app: any) {
   })
 
   app.get('/api/admin/digest/:userId', async (c: any) => {
-    if (c.get('user')?.role !== 'admin') return c.json({ error: 'Forbidden' }, 403)
     const days = Math.min(Math.max(Number(c.req.query('days')) || 7, 1), 60)
     const userRow = await c.env.DB.prepare('SELECT id, email, name, role, region, country, language, brands_access FROM users WHERE id = ?').bind(c.req.param('userId')).first()
     if (!userRow) return c.json({ error: 'User not found' }, 404)

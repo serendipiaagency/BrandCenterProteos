@@ -20,11 +20,12 @@
 // After copying, the v2-only tables are created and every password is hashed.
 
 import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { webcrypto } from 'node:crypto'
 
 const ACC = '31ed53ac2e7ebd095af5b7c407885124'
 // v2-only schema, applied after every copy (see the end of this script).
-const V2_MIGRATIONS = ['0010_v2_favorites_kits.sql']
+const V2_MIGRATIONS = ['0010_v2_favorites_kits.sql', '0011_v2_countries_roles.sql', '0012_v2_user_roles.sql']
 const PROD = 'c601bc0d-52e3-4b45-bc22-1683580c7c7e' // brand-portal-db (read only)
 const V2 = 'fadbf73f-a6bd-4173-8c9e-c08ce0c892a9'   // brand-portal-db-v2
 
@@ -124,6 +125,9 @@ const plain = await q(V2, "SELECT id, password_hash FROM users WHERE password_ha
 for (const u of plain) await q(V2, `UPDATE users SET password_hash = ${lit(await pbkdf2Hash(String(u.password_hash).trim()))} WHERE id = ${Number(u.id)}`)
 await q(V2, "UPDATE password_history SET old_password = NULL, new_password = '[cifrada]'")
 console.log(`v2 migrations applied: ${V2_MIGRATIONS.join(', ')}; passwords hashed: ${plain.length}`)
+
+// 3. Users and materials by country + temporary-line clean-up.
+execFileSync(process.execPath, [new URL('./v2-classify.mjs', import.meta.url).pathname], { stdio: 'inherit' })
 
 console.table(report)
 const mismatched = report.filter((r) => !r.note && r.prod !== r.v2)

@@ -6,6 +6,7 @@ import { changePasswordHTML } from './change-password-html'
 import { V2CatalogPage } from './v2-catalog-template'
 import { V2LoginPage } from './v2-login-template'
 import { registerV2Features } from './v2-features'
+import { registerV2People } from './v2-people'
 import { forgotPasswordHTML } from './forgot-password-html'
 import { resetPasswordHTML } from './reset-password-html'
 import * as XLSX from 'xlsx'
@@ -31,7 +32,12 @@ import {
   SESSION_COOKIE,
   canSeeAsset,
   isStaff,
+  can,
   parseRegions,
+  loadTargeting,
+  verifyViewAsToken,
+  VIEW_AS_COOKIE,
+  type Permission,
   type SessionUser,
 } from './security'
 
@@ -68,17 +74,15 @@ const app = new Hono<{ Bindings: Bindings; Variables: Variables }>()
 const SESSION_TTL_LONG = 60 * 60 * 24 * 30 // "remember me" / admin panel
 const SESSION_TTL_SHORT = 60 * 60 * 12
 
-async function loadSessionUser(c: any): Promise<SessionUser | null> {
-  const secret = c.env.SESSION_SECRET
-  if (!secret) return null
-  const bearer = c.req.header('Authorization')?.replace(/^Bearer\s+/i, '')
-  const cookie = readCookie(c.req.header('Cookie'), SESSION_COOKIE)
-  const userId = (await verifySessionToken(secret, bearer)) ?? (await verifySessionToken(secret, cookie))
-  if (!userId) return null
+async function buildSessionUser(c: any, userId: number): Promise<SessionUser | null> {
+  // The role key lives in user_roles (v2); users.role is the classic value.
   const row: any = await c.env.DB.prepare(`
-    SELECT id, email, name, role, region, country, language, brands_access
-    FROM users WHERE id = ? AND active = 1
-  `).bind(userId).first()
+    SELECT u.id, u.email, u.name, COALESCE(ur.role_key, u.role) AS role, u.region, u.country, u.language, u.brands_access
+    FROM users u LEFT JOIN user_roles ur ON ur.user_id = u.id
+    WHERE u.id = ? AND u.active = 1
+  `).bind(userId).first().catch(() =>
+    c.env.DB.prepare('SELECT id, email, name, role, region, country, language, brands_access FROM users WHERE id = ? AND active = 1').bind(userId).first(),
+  )
   if (!row) return null
   let brandsAccess: number[] = []
   try {
@@ -87,7 +91,69 @@ async function loadSessionUser(c: any): Promise<SessionUser | null> {
   } catch {
     brandsAccess = []
   }
-  return { ...row, brandsAccess, regions: parseRegions(row.region) }
+  const [role, countries, state] = await Promise.all([
+    c.env.DB.prepare('SELECT permissions, scope FROM roles WHERE key = ?').bind(row.role).first().catch(() => null),
+    c.env.DB.prepare('SELECT country_code FROM user_countries WHERE user_id = ?').bind(row.id).all().catch(() => ({ results: [] })),
+    c.env.DB.prepare('SELECT material_languages FROM user_state WHERE user_id = ?').bind(row.id).first().catch(() => null),
+  ])
+  let permissions: string[] = []
+  try {
+    permissions = role ? JSON.parse(String(role.permissions || '[]')) : []
+  } catch {
+    permissions = []
+  }
+  // Safety net if the roles table is missing: the two built-in staff roles.
+  if (!role && row.role === 'admin') permissions = ['catalog.all', 'assets.manage', 'assets.delete', 'taxonomy.manage', 'users.view', 'users.manage', 'roles.manage', 'analytics.view', 'comms.manage', 'users.view_as']
+  if (!role && row.role === 'marketing') permissions = ['catalog.all', 'assets.manage', 'assets.delete']
+  let materialLanguages: string[] = []
+  try {
+    materialLanguages = state?.material_languages ? JSON.parse(String(state.material_languages)) : []
+  } catch {
+    materialLanguages = []
+  }
+  return {
+    ...row,
+    brandsAccess,
+    regions: parseRegions(row.region),
+    countries: (countries.results || []).map((r: any) => String(r.country_code)),
+    permissions,
+    scope: role?.scope === 'zone' ? 'zone' : 'all',
+    materialLanguages,
+    impersonatedBy: null,
+  }
+}
+
+async function loadSessionUser(c: any): Promise<SessionUser | null> {
+  const secret = c.env.SESSION_SECRET
+  if (!secret) return null
+  const bearer = c.req.header('Authorization')?.replace(/^Bearer\s+/i, '')
+  const cookie = readCookie(c.req.header('Cookie'), SESSION_COOKIE)
+  const userId = (await verifySessionToken(secret, bearer)) ?? (await verifySessionToken(secret, cookie))
+  if (!userId) return null
+  const user = await buildSessionUser(c, userId)
+  if (!user) return null
+
+  // "Ver como usuario": honoured only for the actor who started it, while
+  // they still have the permission and the viewed user is in their scope.
+  const viewAs = await verifyViewAsToken(secret, readCookie(c.req.header('Cookie'), VIEW_AS_COOKIE))
+  if (viewAs && viewAs.actorId === user.id && can(user, 'users.view_as')) {
+    const target = await buildSessionUser(c, viewAs.targetId)
+    if (target && (await inScope(c, user, target))) return { ...target, impersonatedBy: { id: user.id, name: user.name } }
+  }
+  return user
+}
+
+// Zone-scoped roles (area managers) only reach distributors/agencies whose
+// countries overlap their own.
+async function inScope(c: any, actor: SessionUser, target: { id: number; role: string; countries?: string[] }): Promise<boolean> {
+  if (actor.scope !== 'zone') return true
+  if (!['distributor', 'agency'].includes(target.role)) return false
+  let countries = target.countries
+  if (!countries) {
+    const { results } = await c.env.DB.prepare('SELECT country_code FROM user_countries WHERE user_id = ?').bind(target.id).all()
+    countries = (results || []).map((r: any) => String(r.country_code))
+  }
+  return countries.some((cc) => actor.countries.includes(cc))
 }
 
 function publicUserPayload(user: any) {
@@ -106,6 +172,11 @@ function publicUserPayload(user: any) {
     country: user.country,
     language: user.language,
     brands_access: brandsAccess,
+    permissions: user.permissions || [],
+    scope: user.scope || 'all',
+    countries: user.countries || [],
+    material_languages: user.materialLanguages || [],
+    impersonated_by: user.impersonatedBy || null,
   }
 }
 
@@ -130,7 +201,9 @@ async function checkPasswordAndUpgrade(c: any, user: any, password: string): Pro
 // Who may call what. Anything not listed as public needs a session;
 // writes need staff (admin/marketing); people, mail, analytics and
 // reports need admin.
-type Access = 'public' | 'user' | 'staff' | 'admin'
+// 'public', 'user' (any session) or a permission. `allScope` means the
+// permission must also cover every country (not just an area manager's zone).
+type Access = { need: 'public' | 'user' | Permission; allScope?: boolean }
 const PUBLIC_ENDPOINTS = new Set([
   'POST /api/auth/login',
   'POST /api/auth/logout',
@@ -141,19 +214,36 @@ const PUBLIC_ENDPOINTS = new Set([
   'POST /api/public/login',
   'POST /api/public/verify-token',
   'POST /api/public/request',
+  'POST /api/auth/view-as/stop',
 ])
 
 function requiredAccess(method: string, path: string): Access {
-  if (PUBLIC_ENDPOINTS.has(`${method} ${path}`)) return 'public'
-  if (path.startsWith('/api/files/')) return 'public' // the route checks access itself (and redirects browsers to login)
-  if (path.startsWith('/api/analytics/track/')) return 'user'
-  if (/^\/api\/(users|resend|mailchimp|reports|analytics)(\/|$)/.test(path)) return 'admin'
-  if (path.startsWith('/api/admin/')) return 'staff' // some routes narrow this to admin
-  if (/^\/api\/kits(\/|$)/.test(path) && method !== 'GET') return 'staff'
-  if (method === 'GET') return 'user'
-  if (/^\/api\/(brands|material-types|labels)(\/|$)/.test(path)) return 'admin'
-  if (/^\/api\/(assets|upload)(\/|$)/.test(path)) return 'staff'
-  return 'user'
+  const write = method !== 'GET'
+  if (PUBLIC_ENDPOINTS.has(`${method} ${path}`)) return { need: 'public' }
+  if (path.startsWith('/api/public/invite/')) return { need: 'public' }
+  if (path.startsWith('/api/files/')) return { need: 'public' } // the route checks access itself
+  if (path.startsWith('/api/analytics/track/')) return { need: 'user' }
+  // New people/roles/geo APIs are zone-aware (checked in the routes).
+  if (path.startsWith('/api/people')) return { need: write ? 'users.manage' : 'users.view' }
+  if (path.startsWith('/api/roles')) return { need: write ? 'roles.manage' : 'users.view' }
+  if (path.startsWith('/api/geo')) return write ? { need: 'taxonomy.manage' } : { need: 'user' }
+  if (path.startsWith('/api/admin/view-as')) return { need: 'users.view_as' }
+  if (path.startsWith('/api/admin/zone-stats')) return { need: 'analytics.view' }
+  if (path.startsWith('/api/admin/digest')) return { need: 'comms.manage', allScope: true }
+  if (path.startsWith('/api/admin/catalog-quality')) return { need: 'assets.manage' }
+  if (path.startsWith('/api/admin/classification')) return { need: 'taxonomy.manage', allScope: true }
+  if (path.startsWith('/api/admin/')) return { need: 'assets.manage' }
+  // Older endpoints are not zone-aware: whole-organisation roles only.
+  if (/^\/api\/users\/sync-mailchimp/.test(path)) return { need: 'comms.manage', allScope: true }
+  if (/^\/api\/users(\/|$)/.test(path)) return { need: write ? 'users.manage' : 'users.view', allScope: true }
+  if (/^\/api\/(resend|mailchimp)(\/|$)/.test(path)) return { need: 'comms.manage', allScope: true }
+  if (/^\/api\/(reports|analytics)(\/|$)/.test(path)) return { need: 'analytics.view', allScope: true }
+  if (/^\/api\/kits(\/|$)/.test(path) && write) return { need: 'assets.manage' }
+  if (!write) return { need: 'user' }
+  if (/^\/api\/(brands|material-types|labels)(\/|$)/.test(path)) return { need: 'taxonomy.manage' }
+  if (method === 'DELETE' && /^\/api\/assets(\/|$)/.test(path)) return { need: 'assets.delete' }
+  if (/^\/api\/(assets|upload)(\/|$)/.test(path)) return { need: 'assets.manage' }
+  return { need: 'user' }
 }
 
 // Requests authenticated only by the cookie (not a header) must come from
@@ -173,14 +263,26 @@ app.use('/api/*', async (c, next) => {
   const user = await loadSessionUser(c)
   c.set('user', user)
   const access = requiredAccess(c.req.method, c.req.path)
-  if (access === 'public') return next()
+  if (access.need === 'public') return next()
   if (!user) return c.json({ error: 'Not authenticated' }, 401)
   const viaHeader = /^Bearer\s+/i.test(c.req.header('Authorization') || '')
   if (c.req.method !== 'GET' && !viaHeader && !isSameOriginWrite(c)) {
     return c.json({ error: 'Cross-site request blocked' }, 403)
   }
-  if (access === 'staff' && !isStaff(user)) return c.json({ error: 'Forbidden' }, 403)
-  if (access === 'admin' && user.role !== 'admin') return c.json({ error: 'Forbidden' }, 403)
+  // While viewing as someone, nothing can be changed (views and downloads
+  // aren't recorded either), except leaving that mode.
+  if (user.impersonatedBy && c.req.method !== 'GET') {
+    if (c.req.path.startsWith('/api/analytics/track/')) return c.json({ success: true, skipped: 'view-as' })
+    if (!c.req.path.startsWith('/api/admin/view-as') && c.req.path !== '/api/auth/logout') {
+      return c.json({ error: 'Read-only while viewing as another user' }, 403)
+    }
+  }
+  if (access.need !== 'user') {
+    // Permission checks use the real (actor) account during "view as".
+    const actor = user.impersonatedBy ? await buildSessionUser(c, user.impersonatedBy.id) : user
+    if (!actor || !can(actor, access.need)) return c.json({ error: 'Forbidden' }, 403)
+    if (access.allScope && actor.scope !== 'all') return c.json({ error: 'Forbidden' }, 403)
+  }
   return next()
 })
 
@@ -197,6 +299,8 @@ app.use('/api/*', cors())
 
 // v2: favorites, kits, digest preview, catalog quality (src/v2-features.ts)
 registerV2Features(app)
+// v2: people, roles, countries, targeting, invitations, view-as, zone metrics
+registerV2People(app, { startSession, buildSessionUser, publicUserPayload })
 
 // Serve static files
 app.use('/static/*', serveStatic({ root: './public' }))
@@ -265,7 +369,7 @@ app.post('/api/auth/login', async (c) => {
   return c.json({
     success: true,
     token,
-    user: publicUserPayload(user)
+    user: publicUserPayload({ ...(await buildSessionUser(c, user.id as number)), brands_access: (await buildSessionUser(c, user.id as number))?.brandsAccess })
   })
 })
 
@@ -853,7 +957,7 @@ app.get('/api/mailchimp/status', async (c) => {
 app.post('/api/users/sync-mailchimp', async (c) => {
   try {
     const user = c.get('user')
-    if (!user || user.role !== 'admin') {
+    if (!can(user, 'comms.manage')) {
       return c.json({ error: 'Admin access required' }, 403)
     }
 
@@ -1567,8 +1671,6 @@ app.get('/api/assets', async (c) => {
   const materialTypeId = c.req.query('material_type_id')
   const search = c.req.query('search')
   const fileType = c.req.query('file_type')
-  // Brand/region permissions come from the verified session, never the URL.
-  const userId = c.get('user')?.id
   
   let query = `
     SELECT a.*, 
@@ -1629,43 +1731,9 @@ app.get('/api/assets', async (c) => {
   const stmt = c.env.DB.prepare(query)
   const { results } = await (params.length > 0 ? stmt.bind(...params) : stmt).all()
   
-  // Get user's brands_access if userId provided
-  let userBrandsAccess: number[] = []
-  let userRegions: string[] = []
-  let userRole: string = ''
-  
-  if (userId) {
-    const user = await c.env.DB.prepare(`
-      SELECT brands_access, region, role FROM users WHERE id = ? AND active = 1
-    `).bind(userId).first()
-    
-    if (user) {
-      userRole = user.role as string
-      
-      // Only admin has access to all brands and regions
-      if (user.role === 'admin') {
-        userBrandsAccess = [] // Empty means all brands
-        userRegions = [] // Empty means all regions
-      } else {
-        // Parse brands_access
-        if (user.brands_access) {
-          userBrandsAccess = JSON.parse(user.brands_access as string)
-        }
-        
-        // Parse user regions
-        if (user.region) {
-          try {
-            // Try to parse as JSON array (new format)
-            userRegions = JSON.parse(user.region as string)
-          } catch {
-            // Fallback: treat as single region (old format)
-            userRegions = [user.region as string]
-          }
-        }
-      }
-    }
-  }
-  
+  const viewer = c.get('user')!
+  const targeting = await loadTargeting(c.env.DB)
+
   // For each asset, fetch its associated brand_ids and labels in parallel
   const assetsWithBrands = await Promise.all(
     (results as any[]).map(async (asset) => {
@@ -1697,64 +1765,10 @@ app.get('/api/assets', async (c) => {
     })
   )
   
-  // Filter assets based on user's brands_access and regions
-  let filteredAssets = assetsWithBrands
-  
-  // 🎯 CRITICAL: If userId exists, we MUST filter
-  if (userId) {
-    // If user is not admin and has NO brands, return empty
-    if (userRole !== 'admin' && userBrandsAccess.length === 0) {
-      filteredAssets = []
-    } else if (userBrandsAccess.length > 0 || userRegions.length > 0) {
-      filteredAssets = assetsWithBrands.filter((asset: any) => {
-      // Check brand access
-      let hasBrandAccess = false
-      
-      if (userBrandsAccess.length === 0) {
-        // Admin/Marketing: all brands
-        hasBrandAccess = true
-      } else {
-        // Asset is accessible if ANY of its brands (primary or secondary) is in
-        // the user's brands_access. A secondary brand association is enough.
-        const allBrandIds = new Set<number>()
-        if (asset.brand_id) allBrandIds.add(asset.brand_id)
-        if (Array.isArray(asset.brand_ids)) asset.brand_ids.forEach((b: number) => allBrandIds.add(b))
-        hasBrandAccess = Array.from(allBrandIds).some((brandId) => userBrandsAccess.includes(brandId))
-      }
-      
-      // Check region access
-      let hasRegionAccess = false
-      
-      if (userRegions.length === 0) {
-        // Admin/Marketing: all regions
-        hasRegionAccess = true
-      } else if (!asset.regions || asset.regions.length === 0) {
-        // Asset has no regions specified: allow access
-        hasRegionAccess = true
-      } else {
-        // Check if asset has GLOBAL or any region matching user's regions
-        if (asset.regions.includes('GLOBAL')) {
-          hasRegionAccess = true
-        } else {
-          // Check if any asset region matches user's regions (case-insensitive)
-          hasRegionAccess = asset.regions.some((assetRegion: string) => 
-            userRegions.some((userRegion: string) => 
-              assetRegion.toUpperCase() === userRegion.toUpperCase()
-            )
-          )
-        }
-      }
-      
-      // Asset must pass BOTH brand and region checks
-      return hasBrandAccess && hasRegionAccess
-    })
-    }
-  }
-
-  // Hide draft assets from non-admin and non-marketing users
-  if (userRole !== 'admin' && userRole !== 'marketing') {
-    filteredAssets = filteredAssets.filter((asset: any) => asset.status !== 'draft')
-  }
+  // Same visibility rule as the catalog (lines, countries, drafts, private).
+  const filteredAssets = assetsWithBrands
+    .filter((asset: any) => canSeeAsset(viewer, asset, asset.brand_ids, targeting))
+    .map((asset: any) => ({ ...asset, countries: targeting.countries.get(asset.id) || [], visibility: asset.visibility || 'public' }))
 
   return c.json({ assets: filteredAssets }, {
     headers: {
@@ -1817,7 +1831,8 @@ app.get('/api/assets/:id', async (c) => {
   const brand_ids = brandResults.map((r: any) => r.brand_id)
 
   const viewer = c.get('user')!
-  if (!canSeeAsset(viewer, asset as any, brand_ids)) {
+  const targeting = await loadTargeting(c.env.DB)
+  if (!canSeeAsset(viewer, asset as any, brand_ids, targeting)) {
     return c.json({ error: 'Asset not found' }, 404)
   }
   
@@ -3462,13 +3477,13 @@ app.get('/api/files/:filename{.*}', async (c) => {
   if (!isStaff(viewer)) {
     const url = `/api/files/${filename}`
     const asset: any = await c.env.DB.prepare(`
-      SELECT id, brand_id, region, status FROM assets
+      SELECT id, brand_id, region, status, visibility FROM assets
       WHERE filename = ? OR file_url = ? OR thumbnail_url = ?
       LIMIT 1
     `).bind(filename, url, url).first()
     if (asset) {
       const { results: extra } = await c.env.DB.prepare('SELECT brand_id FROM asset_brands WHERE asset_id = ?').bind(asset.id).all()
-      if (!canSeeAsset(viewer, asset, (extra || []).map((r: any) => Number(r.brand_id)))) {
+      if (!canSeeAsset(viewer, asset, (extra || []).map((r: any) => Number(r.brand_id)), await loadTargeting(c.env.DB))) {
         return c.json({ error: 'Not allowed' }, 403)
       }
     }
@@ -3583,204 +3598,67 @@ app.post('/api/users/:id/reset-password', async (c) => {
 // PUBLIC API ROUTES (No authentication required)
 // ============================================
 
-// Public catalog - Get all public assets
+// Public catalog — every material the signed-in user may see: their lines
+// and countries (or the old regions), published only, plus private materials
+// shared with them. Staff (catalog.all) see everything, drafts included.
 app.get('/api/public/assets', async (c) => {
-  const { brand_id, material_type_id, region, search } = c.req.query()
-  
-  // The signed-in user, verified by the /api/* session middleware.
-  const sessionUserId = c.get('user')?.id
-  
-  let userBrandsAccess: number[] = []
-  let userRegions: string[] = []
-  let isAdmin = false
-  let isMarketing = false
+  const { brand_id, material_type_id, search } = c.req.query()
+  const user = c.get('user')!
 
-  // If token exists, get user's brands_access and regions
-  if (sessionUserId) {
-    try {
-      const userId = sessionUserId
-
-      const user = await c.env.DB.prepare(`
-        SELECT brands_access, region, role FROM users WHERE id = ? AND active = 1
-      `).bind(userId).first()
-
-      if (user) {
-        // Admin and marketing can see draft assets
-        if (user.role === 'admin') {
-          isAdmin = true
-        } else if (user.role === 'marketing') {
-          isMarketing = true
-        } else {
-          // Parse brands_access
-          try {
-            userBrandsAccess = typeof user.brands_access === 'string'
-              ? JSON.parse(user.brands_access)
-              : (user.brands_access || [])
-          } catch (e) {
-            userBrandsAccess = []
-          }
-          
-          // Parse user regions
-          if (user.region) {
-            try {
-              // Try to parse as JSON array (new format)
-              userRegions = JSON.parse(user.region as string)
-            } catch {
-              // Fallback: treat as single region (old format)
-              userRegions = [user.region as string]
-            }
-          }
-        }
-      }
-    } catch (e) {
-      console.error('Error parsing token:', e)
-    }
+  const [assetsResult, linksResult, labelsResult, targeting] = await Promise.all([
+    c.env.DB.prepare(`
+      SELECT a.*,
+             b.display_name as brand_name,
+             b.color as brand_color,
+             sb.display_name as sub_brand_name,
+             mt.display_name_en as material_type_name,
+             mt.icon as material_type_icon
+      FROM assets a
+      LEFT JOIN brands b ON a.brand_id = b.id
+      LEFT JOIN sub_brands sb ON a.sub_brand_id = sb.id
+      LEFT JOIN material_types mt ON a.material_type_id = mt.id
+      ORDER BY a.created_at DESC
+    `).all(),
+    c.env.DB.prepare('SELECT asset_id, brand_id FROM asset_brands').all(),
+    c.env.DB.prepare('SELECT al.asset_id, l.id, l.name, l.color, l.text_color FROM asset_labels al JOIN labels l ON al.label_id = l.id ORDER BY l.name').all().catch(() => ({ results: [] })),
+    loadTargeting(c.env.DB),
+  ])
+  const lines = new Map<number, number[]>()
+  for (const r of (linksResult.results || []) as any[]) {
+    const list = lines.get(r.asset_id) || []
+    list.push(Number(r.brand_id))
+    lines.set(r.asset_id, list)
   }
-  
-  let query = `
-    SELECT 
-      a.*,
-      b.display_name as brand_name,
-      b.color as brand_color,
-      sb.display_name as sub_brand_name,
-      mt.display_name_en as material_type_name,
-      mt.icon as material_type_icon
-    FROM assets a
-    LEFT JOIN brands b ON a.brand_id = b.id
-    LEFT JOIN sub_brands sb ON a.sub_brand_id = sb.id
-    LEFT JOIN material_types mt ON a.material_type_id = mt.id
-    WHERE 1=1
-  `
-  
-  const params: any[] = []
-
-  // Non-admin users without brand access see nothing (marketing sees everything)
-  if (!isAdmin && !isMarketing && userBrandsAccess.length === 0) {
-    return c.json({ assets: [] })
+  const labels = new Map<number, any[]>()
+  for (const r of (labelsResult.results || []) as any[]) {
+    const list = labels.get(r.asset_id) || []
+    list.push({ id: r.id, name: r.name, color: r.color, text_color: r.text_color })
+    labels.set(r.asset_id, list)
   }
 
-  // Filter by brands_access: check primary brand_id OR any entry in asset_brands
-  if (!isAdmin && !isMarketing && userBrandsAccess.length > 0) {
-    const placeholders = userBrandsAccess.map(() => '?').join(',')
-    query += ` AND (a.brand_id IN (${placeholders}) OR EXISTS (SELECT 1 FROM asset_brands ab WHERE ab.asset_id = a.id AND ab.brand_id IN (${placeholders})))`
-    params.push(...userBrandsAccess, ...userBrandsAccess)
-  }
-  
-  if (brand_id) {
-    // Same fix as the admin /api/assets endpoint: match the primary brand_id
-    // OR any secondary line via asset_brands, so a multi-line asset shows up
-    // when filtered by a line that isn't its primary one.
-    query += ` AND (a.brand_id = ? OR EXISTS (SELECT 1 FROM asset_brands ab WHERE ab.asset_id = a.id AND ab.brand_id = ?))`
-    params.push(brand_id, brand_id)
-  }
-  
-  if (material_type_id) {
-    query += ` AND a.material_type_id = ?`
-    params.push(material_type_id)
-  }
-  
-  if (region) {
-    query += ` AND (a.region = ? OR a.region = 'GLOBAL')`
-    params.push(region)
-  }
-  
-  if (search) {
-    query += ` AND (a.title LIKE ? OR a.description LIKE ? OR a.original_filename LIKE ?)`
-    const searchTerm = `%${search}%`
-    params.push(searchTerm, searchTerm, searchTerm)
-  }
-  
-  query += ` ORDER BY a.created_at DESC`
-  
-  const stmt = c.env.DB.prepare(query)
-  const result = await stmt.bind(...params).all()
-  
-  // Add brand_ids, labels and regions to each asset
-  const assetsWithBrandsAndRegions = await Promise.all(
-    (result.results || []).map(async (asset: any) => {
-      const { results: brandResults } = await c.env.DB.prepare(`SELECT brand_id FROM asset_brands WHERE asset_id = ?`).bind(asset.id).all()
-      let labelResults: any[] = []
+  const term = String(search || '').trim().toLowerCase()
+  const assets = ((assetsResult.results || []) as any[])
+    .filter((a) => canSeeAsset(user, a, lines.get(a.id) || [], targeting))
+    .filter((a) => !brand_id || a.brand_id === Number(brand_id) || (lines.get(a.id) || []).includes(Number(brand_id)))
+    .filter((a) => !material_type_id || a.material_type_id === Number(material_type_id))
+    .filter((a) => !term || [a.title, a.description, a.original_filename].some((v) => String(v || '').toLowerCase().includes(term)))
+    .map((a) => {
+      let regions: string[] = []
       try {
-        const { results: lr } = await c.env.DB.prepare(`SELECT l.id, l.name, l.color, l.text_color FROM asset_labels al JOIN labels l ON al.label_id = l.id WHERE al.asset_id = ? ORDER BY l.name`).bind(asset.id).all()
-        labelResults = lr
-      } catch (e) {
-        // labels table may not exist yet
+        regions = a.region ? JSON.parse(a.region) : []
+      } catch {
+        regions = [a.region]
       }
-
-      // Parse regions from JSON string to array
-      let regions = []
-      if (asset.region) {
-        try {
-          regions = JSON.parse(asset.region)
-        } catch {
-          regions = [asset.region]
-        }
-      }
-
       return {
-        ...asset,
-        brand_ids: brandResults.map((b: any) => b.brand_id),
-        regions: regions,
-        labels: labelResults
+        ...a,
+        brand_ids: lines.get(a.id) || [],
+        regions,
+        countries: targeting.countries.get(a.id) || [],
+        labels: labels.get(a.id) || [],
       }
     })
-  )
 
-  // Apply brand and region filtering
-  let filteredAssets = assetsWithBrandsAndRegions
-  
-  if (!isAdmin && (userBrandsAccess.length > 0 || userRegions.length > 0)) {
-    filteredAssets = assetsWithBrandsAndRegions.filter((asset: any) => {
-      // Check brand access
-      let hasBrandAccess = false
-      
-      if (userBrandsAccess.length === 0) {
-        // No brand restriction (shouldn't happen for non-admin)
-        hasBrandAccess = true
-      } else {
-        // Asset is accessible if ANY of its brands (primary or secondary) is in
-        // the user's brands_access. A secondary brand association is enough —
-        // we do NOT require access to the primary brand_id.
-        const allBrandIds = new Set<number>()
-        if (asset.brand_id) allBrandIds.add(asset.brand_id)
-        if (Array.isArray(asset.brand_ids)) asset.brand_ids.forEach((b: number) => allBrandIds.add(b))
-        hasBrandAccess = Array.from(allBrandIds).some((brandId) => userBrandsAccess.includes(brandId))
-      }
-      
-      // Check region access
-      let hasRegionAccess = false
-      
-      if (userRegions.length === 0) {
-        // No region restriction (shouldn't happen for non-admin, but allow)
-        hasRegionAccess = true
-      } else if (!asset.regions || asset.regions.length === 0) {
-        // Asset has no regions specified: allow access
-        hasRegionAccess = true
-      } else {
-        // Check if asset has GLOBAL or any region matching user's regions
-        if (asset.regions.includes('GLOBAL')) {
-          hasRegionAccess = true
-        } else {
-          // Check if any asset region matches user's regions (case-insensitive)
-          hasRegionAccess = asset.regions.some((assetRegion: string) => 
-            userRegions.some((userRegion: string) => 
-              assetRegion.toUpperCase() === userRegion.toUpperCase()
-            )
-          )
-        }
-      }
-      
-      // Asset must pass BOTH brand and region checks
-      return hasBrandAccess && hasRegionAccess
-    })
-  }
-
-  // Hide draft assets from regular users (only admin and marketing can see drafts)
-  if (!isAdmin && !isMarketing) {
-    filteredAssets = filteredAssets.filter((asset: any) => asset.status !== 'draft')
-  }
-
-  return c.json({ assets: filteredAssets })
+  return c.json({ assets })
 })
 
 // Public brands list
@@ -3802,7 +3680,7 @@ app.get('/api/public/brands', async (c) => {
         
         if (user) {
           // Admin and marketing see all brands
-          if (user.role === 'admin' || user.role === 'marketing') {
+          if (isStaff(c.get('user'))) {
             isAdmin = true
             userBrandsAccess = []
           } else {
@@ -4145,19 +4023,11 @@ app.post('/api/public/login', async (c) => {
       }
     }
     
+    const sessionUser = await buildSessionUser(c, user.id as number)
     return c.json({
       success: true,
       token,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-        region: user.region,
-        country: user.country,
-        language: user.language,
-        brands_access: brandsAccess
-      }
+      user: publicUserPayload({ ...sessionUser, brands_access: sessionUser?.brandsAccess || brandsAccess }),
     })
   } catch (error: any) {
     console.error('Public login error:', error)

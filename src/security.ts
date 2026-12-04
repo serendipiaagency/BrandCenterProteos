@@ -127,21 +127,47 @@ export function readCookie(header: string | undefined | null, name: string): str
   return null
 }
 
-// ---- Asset visibility (same rules as /api/public/assets) ----
+// ---- Permissions (roles table; users.role holds the role key) ----
+export const PERMISSIONS = [
+  'catalog.all', // see every material (no line/country/draft filter)
+  'assets.manage', // upload and edit materials, kits
+  'assets.delete',
+  'taxonomy.manage', // lines, categories, labels, regions and countries
+  'users.view',
+  'users.manage', // create/edit users, access, invitation links
+  'roles.manage',
+  'analytics.view',
+  'comms.manage', // emails, Mailchimp, digest
+  'users.view_as', // "Ver como usuario"
+] as const
+export type Permission = (typeof PERMISSIONS)[number]
+
 export type SessionUser = {
   id: number
   email: string
   name: string
-  role: 'admin' | 'marketing' | 'distributor' | 'agency'
+  role: string
   region: string | null
   country: string | null
   language: string | null
   brandsAccess: number[]
   regions: string[]
+  // v2: countries the user covers, role permissions and scope, material
+  // languages shown by default, and who is viewing as this user.
+  countries: string[]
+  permissions: string[]
+  scope: 'all' | 'zone'
+  materialLanguages: string[]
+  impersonatedBy?: { id: number; name: string } | null
 }
 
+export function can(user: SessionUser | null | undefined, permission: Permission): boolean {
+  return !!user && user.permissions.includes(permission)
+}
+
+// Kept for older call sites: "staff" = sees the whole catalog.
 export function isStaff(user: SessionUser | null | undefined): boolean {
-  return !!user && (user.role === 'admin' || user.role === 'marketing')
+  return can(user, 'catalog.all')
 }
 
 export function parseRegions(value: unknown): string[] {
@@ -154,18 +180,105 @@ export function parseRegions(value: unknown): string[] {
   }
 }
 
+// What a user can see. `targeting` (from loadTargeting) adds the v2 rules:
+// included countries and private audiences. Without it, the legacy region
+// rule applies.
+export type Targeting = {
+  countries: Map<number, string[]>
+  audience: Map<number, number[]>
+  countryRegion: Map<string, string>
+}
+
 export function canSeeAsset(
   user: SessionUser,
-  asset: { brand_id?: number | null; region?: string | null; status?: string | null },
+  asset: { id?: number; brand_id?: number | null; region?: string | null; status?: string | null; visibility?: string | null },
   secondaryBrandIds: number[] = [],
+  targeting?: Targeting | null,
 ): boolean {
   if (isStaff(user)) return true
   if (asset.status === 'draft') return false
+
+  // Private: only the chosen users, whatever their lines or countries.
+  if (asset.visibility === 'private') {
+    return !!targeting && asset.id !== undefined && (targeting.audience.get(asset.id) || []).includes(user.id)
+  }
+
   if (!user.brandsAccess.length) return false
   const brands = new Set<number>(secondaryBrandIds)
   if (asset.brand_id) brands.add(Number(asset.brand_id))
   if (!Array.from(brands).some((id) => user.brandsAccess.includes(id))) return false
+
+  const assetCountries = targeting && asset.id !== undefined ? targeting.countries.get(asset.id) : undefined
+  if (assetCountries && assetCountries.length) {
+    // A user without countries falls back to every country of their regions.
+    const mine = user.countries.length
+      ? user.countries
+      : Array.from(targeting!.countryRegion).filter(([, r]) => user.regions.length === 0 || user.regions.some((ur) => ur.toUpperCase() === r)).map(([c]) => c)
+    return assetCountries.some((c) => mine.includes(c))
+  }
+
   const assetRegions = parseRegions(asset.region)
   if (!user.regions.length || !assetRegions.length || assetRegions.includes('GLOBAL')) return true
   return assetRegions.some((r) => user.regions.some((ur) => ur.toUpperCase() === r.toUpperCase()))
+}
+
+// Loads countries and audiences for every asset (a few thousand rows at most).
+export async function loadTargeting(db: D1Database): Promise<Targeting> {
+  const [countries, audience, geo] = await Promise.all([
+    db.prepare('SELECT asset_id, country_code FROM asset_countries').all<any>().catch(() => ({ results: [] as any[] })),
+    db.prepare('SELECT asset_id, user_id FROM asset_audience').all<any>().catch(() => ({ results: [] as any[] })),
+    db.prepare('SELECT code, region_code FROM countries').all<any>().catch(() => ({ results: [] as any[] })),
+  ])
+  const byAsset = new Map<number, string[]>()
+  for (const r of countries.results || []) {
+    const list = byAsset.get(r.asset_id) || []
+    list.push(r.country_code)
+    byAsset.set(r.asset_id, list)
+  }
+  const aud = new Map<number, number[]>()
+  for (const r of audience.results || []) {
+    const list = aud.get(r.asset_id) || []
+    list.push(Number(r.user_id))
+    aud.set(r.asset_id, list)
+  }
+  return { countries: byAsset, audience: aud, countryRegion: new Map((geo.results || []).map((r: any) => [r.code, r.region_code])) }
+}
+
+// ---- "Ver como usuario": a signed cookie naming the viewed user and the
+// admin/area manager doing it. Only honoured alongside the actor's own session.
+export const VIEW_AS_COOKIE = 'bc_view_as'
+
+export async function createViewAsToken(secret: string, targetId: number, actorId: number, ttlSeconds = 3600): Promise<string> {
+  const exp = Math.floor(Date.now() / 1000) + ttlSeconds
+  const payload = `va.${targetId}.${actorId}.${exp}`
+  const sig = await crypto.subtle.sign('HMAC', await hmacKey(secret), encoder.encode(payload))
+  return `${payload}.${toBase64Url(new Uint8Array(sig))}`
+}
+
+export async function verifyViewAsToken(secret: string, token: string | null): Promise<{ targetId: number; actorId: number } | null> {
+  if (!token) return null
+  const parts = token.split('.')
+  if (parts.length !== 5 || parts[0] !== 'va') return null
+  const [, t, a, exp, sig] = parts
+  if (![t, a, exp].every((x) => /^\d+$/.test(x)) || Number(exp) < Math.floor(Date.now() / 1000)) return null
+  let signature: Uint8Array
+  try {
+    signature = fromBase64Url(sig)
+  } catch {
+    return null
+  }
+  const ok = await crypto.subtle.verify('HMAC', await hmacKey(secret), signature, encoder.encode(`va.${t}.${a}.${exp}`))
+  return ok ? { targetId: Number(t), actorId: Number(a) } : null
+}
+
+export function viewAsCookie(token: string | null): string {
+  return token
+    ? `${VIEW_AS_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=3600`
+    : `${VIEW_AS_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`
+}
+
+// SHA-256 hex of an invitation token (only the hash is stored).
+export async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(value))
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
 }
