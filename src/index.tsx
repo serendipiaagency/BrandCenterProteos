@@ -4536,7 +4536,17 @@ app.get('/asset/:id', (c) => {
 })
 
 // Catalog page (redirect to login or serve catalog)
-app.get('/catalog', (c) => {
+// v2 is the catalogue now: old links (bookmarks, emails, shared category
+// and line links) open the new pages. The previous ones stay at *-v1.
+const keepQuery = (c: any) => {
+  const q = new URL(c.req.url).search
+  return q || ''
+}
+app.get('/catalog', (c) => c.redirect('/catalog-v2' + keepQuery(c)))
+app.get('/brand/:brandName', (c) => c.redirect(`/brand-v2/${encodeURIComponent(c.req.param('brandName'))}` + keepQuery(c)))
+app.get('/category/:categoryName', (c) => c.redirect(`/category-v2/${encodeURIComponent(c.req.param('categoryName'))}` + keepQuery(c)))
+
+app.get('/catalog-v1', (c) => {
   return c.html(
     <html lang="en">
       <head>
@@ -4561,7 +4571,7 @@ app.get('/catalog', (c) => {
 })
 
 // Brand page - Show all assets from a specific brand
-app.get('/brand/:brandName', (c) => {
+app.get('/brand-v1/:brandName', (c) => {
   const brandName = c.req.param('brandName')
   
   return c.html(
@@ -4596,7 +4606,7 @@ app.get('/', (c) => {
 // Category page - Show all assets from a specific category (material type),
 // across every brand the viewer has access to. Mirrors /brand/:brandName —
 // used to give distributors a direct link to e.g. "all Social Media assets".
-app.get('/category/:categoryName', (c) => {
+app.get('/category-v1/:categoryName', (c) => {
   const categoryName = c.req.param('categoryName')
 
   return c.html(

@@ -25,14 +25,21 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # This branch keeps production's wrangler.jsonc (so merging into main
+      # can't point production at the test data); v2 deploys with its own
+      # bindings from wrangler.v2.jsonc.
+      - name: Use the v2 bindings (test database and bucket)
+        run: |
+          cp wrangler.v2.jsonc wrangler.jsonc
+          grep -q '"database_id": "fadbf73f-a6bd-4173-8c9e-c08ce0c892a9"' wrangler.jsonc
+          grep -q '"bucket_name": "brand-portal-assets-v2"' wrangler.jsonc
+          if grep -q 'c601bc0d-52e3-4b45-bc22-1683580c7c7e' wrangler.jsonc; then echo "v2 must not use the production database" && exit 1; fi
+
       - name: Build
         run: npm run build
 
       # Deploys to a separate Cloudflare Pages project, with its own
       # auto-assigned *.pages.dev domain (no DNS changes needed).
-      # IMPORTANT: this project must exist (or be created on first deploy by
-      # wrangler) and wrangler.jsonc on this branch must point at the real
-      # v2 D1 database_id and R2 bucket_name before this can run for real.
       - name: Deploy to Cloudflare Pages (v2 project)
         uses: cloudflare/wrangler-action@v3
         with:

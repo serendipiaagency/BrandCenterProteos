@@ -31,7 +31,14 @@
 //      stops the run (nothing is written); gains are listed for review.
 
 const ACC = '31ed53ac2e7ebd095af5b7c407885124'
-const V2 = 'fadbf73f-a6bd-4173-8c9e-c08ce0c892a9'
+// v2 by default. Production only with --production --confirm-production, as
+// part of the go-live (docs/produccion/paso-a-produccion.md).
+const PRODUCTION = process.argv.includes('--production')
+if (PRODUCTION && !process.argv.includes('--confirm-production')) {
+  console.error('Refusing to touch production without --confirm-production.')
+  process.exit(1)
+}
+const V2 = PRODUCTION ? 'c601bc0d-52e3-4b45-bc22-1683580c7c7e' : 'fadbf73f-a6bd-4173-8c9e-c08ce0c892a9'
 const token = process.env.CLOUDFLARE_API_TOKEN
 if (!token) {
   console.error('CLOUDFLARE_API_TOKEN is not set')

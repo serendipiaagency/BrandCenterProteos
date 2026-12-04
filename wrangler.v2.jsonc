@@ -1,0 +1,38 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // V2 environment (branch "v2") — deployed to its own Cloudflare Pages
+  // project ("brandcenter-pbserum-v2"), on Cloudflare's own *.pages.dev
+  // domain (no new DNS needed on pbserum.com). Never deployed by the
+  // production workflow (.github/workflows/deploy.yml), which only
+  // triggers on pushes to main.
+  "name": "brand-portal-v2",
+  "compatibility_date": "2026-01-20",
+  "pages_build_output_dir": "./dist",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  // v2's own copy of the production database (copied 2026-12-02 from
+  // brand-portal-db with read-only SELECTs; see v2_sync_log).
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "brand-portal-db-v2",
+      "database_id": "fadbf73f-a6bd-4173-8c9e-c08ce0c892a9"
+    }
+  ],
+  "r2_buckets": [
+    // v2's own bucket: every upload, replace and delete made in v2 lands here.
+    {
+      "binding": "R2",
+      "bucket_name": "brand-portal-assets-v2"
+    },
+    // Production bucket (~40 GB), bound so v2 can show existing files
+    // without duplicating them. Used ONLY by GET /api/files as a read
+    // fallback when a file isn't in the v2 bucket — no code path writes
+    // or deletes through this binding.
+    {
+      "binding": "R2_PROD_READONLY",
+      "bucket_name": "brand-portal-assets"
+    }
+  ]
+}
