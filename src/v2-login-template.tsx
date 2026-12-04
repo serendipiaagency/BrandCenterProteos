@@ -17,8 +17,8 @@ export const V2LoginPage: FC = () => {
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
         <link href="/static/v2/tokens.css?v=3" rel="stylesheet" />
-        <link href="/static/v2/components.css?v=8" rel="stylesheet" />
-        <link href="/static/v2/login.css?v=2" rel="stylesheet" />
+        <link href="/static/v2/components.css?v=11" rel="stylesheet" />
+        <link href="/static/v2/login.css?v=3" rel="stylesheet" />
       </head>
       <body class="lg-body">
         <svg width="0" height="0" style="position:absolute;" aria-hidden="true">
@@ -38,8 +38,8 @@ export const V2LoginPage: FC = () => {
         <div class="lg-shell">
           <section class="lg-brand" aria-hidden="true">
             <div class="lg-brand__top">
-              <img src="/static/v2/brand/pbserum-favicon-192.png" alt="" class="lg-brand__mark" />
-              <span class="lg-brand__name">PBSerum Brand Center</span>
+              <img src="/static/v2/brand/pbserum-logo-white.svg" alt="PBSerum" class="lg-wordmark" width="160" height="28" />
+              <span class="lg-brand__name lg-brand__name--product">Brand Center</span>
             </div>
 
             <div class="lg-brand__copy">
@@ -74,8 +74,8 @@ export const V2LoginPage: FC = () => {
           <main class="lg-panel">
             <div class="lg-card">
               <div class="lg-card__mobile-brand">
-                <img src="/static/v2/brand/pbserum-favicon-192.png" alt="" />
-                <span>PBSerum Brand Center</span>
+                <img src="/static/v2/brand/pbserum-logo.svg" alt="PBSerum" class="lg-wordmark" width="130" height="23" />
+                <span>Brand Center</span>
               </div>
 
               <div id="view-login">

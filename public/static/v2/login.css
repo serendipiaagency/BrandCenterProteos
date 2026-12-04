@@ -607,3 +607,11 @@
   font-size: 2.4rem;
   line-height: 1.05;
 }
+
+/* Official PBSerum wordmark */
+.lg-wordmark { height: 28px; width: auto; display: block; }
+.lg-card__mobile-brand .lg-wordmark { height: 22px; }
+.lg-brand__name--product { padding-left: 12px; border-left: 1px solid rgba(255, 255, 255, .35); }
+/* Invitation page: one centred card, brand always visible */
+.lg-shell--single { grid-template-columns: 1fr; }
+.lg-card__brand-always { display: flex !important; }

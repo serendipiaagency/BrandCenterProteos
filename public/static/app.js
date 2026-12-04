@@ -534,8 +534,8 @@ const handleLogin = async (e) => {
         window.location.href = redirectUrl
         return // IMPORTANT: Stop here, don't continue
       } else {
-        // Default: go to dashboard
-        state.currentPage = 'dashboard'
+        // Default: the role's home page (area managers: their metrics)
+        state.currentPage = window.BCAdmin?.homePage?.() || 'dashboard'
         await loadInitialData()
         showNotification('Hola de nuevo', 'success')
       }
@@ -652,7 +652,7 @@ const checkAuth = async () => {
   try {
     const result = await api.getSession()
     state.currentUser = result.user
-    state.currentPage = 'dashboard'
+    state.currentPage = window.BCAdmin?.homePage?.() || 'dashboard'
     await loadInitialData()
   } catch (error) {
     // 401 = not signed in (or session expired): show the login page.
@@ -1066,9 +1066,7 @@ const navigateTo = (page) => {
   state.currentPage = page
   window.BCAdmin?.onNavigate(page)
   
-  if (page === 'users' && state.users.length === 0) {
-    loadUsers()
-  } else if (page === 'analytics') {
+  if (page === 'analytics') {
     loadAnalytics()
   } else if (page === 'reports') {
     loadReports()
@@ -2059,7 +2057,7 @@ const adEscape = (value) => String(value == null ? '' : value)
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&#39;')
 
-const AD_ROLE_LABELS = { admin: 'Administrador', marketing: 'Marketing', distributor: 'Distribuidor', agency: 'Agencia' }
+const AD_ROLE_LABELS = { admin: 'Administrador', marketing: 'Marketing', distributor: 'Distribuidor', agency: 'Agencia', area_manager: 'Area manager' }
 
 const adInitials = (name) => String(name || '?')
   .trim()
@@ -2073,9 +2071,9 @@ const renderLoginPage = () => {
     <div class="ad-login">
       <div class="ad-login__card">
         <div class="ad-login__brand">
-          <img src="/static/v2/brand/pbserum-favicon-192.png" alt="" />
+          <img src="/static/v2/brand/pbserum-logo.svg" alt="PBSerum" class="bc-wordmark" width="140" height="25" />
           <div>
-            <span class="ad-login__name">PBSerum Brand Center</span>
+            <span class="ad-login__name">Brand Center</span>
             <span class="ad-login__area">Panel de administración</span>
           </div>
         </div>
@@ -2112,9 +2110,9 @@ const renderHeader = () => {
     <header class="app-header ad-header">
       <div class="ad-header__inner">
         <a href="#" class="ad-header__brand" onclick="navigateTo('dashboard'); return false;">
-          <img src="/static/v2/brand/pbserum-favicon-192.png" alt="" class="ad-header__mark" />
+          <img src="/static/v2/brand/pbserum-logo.svg" alt="PBSerum" class="bc-wordmark" width="124" height="22" />
           <span class="ad-header__text">
-            <span class="ad-header__name">PBSerum Brand Center</span>
+            <span class="ad-header__name">Brand Center</span>
             <span class="ad-header__area">Panel de administración</span>
           </span>
         </a>
@@ -2140,6 +2138,10 @@ const renderHeader = () => {
 }
 
 const renderSidebar = () => {
+  // Menus follow the role's permissions (see /api/roles), not its name.
+  const perms = state.currentUser.permissions || []
+  const has = (p) => perms.includes(p)
+  const wholeOrg = (state.currentUser.scope || 'all') === 'all'
   const isAdmin = state.currentUser.role === 'admin'
   const navItem = (page, icon, label) => `
     <li class="sidebar-item">
@@ -2160,26 +2162,27 @@ const renderSidebar = () => {
   // collapsible groups so the main navigation stays short.
   return `
     <aside class="app-sidebar ad-sidebar">
-      ${navGroup('General', [
+      ${has('assets.manage') || has('catalog.all') ? navGroup('General', [
         navItem('dashboard', 'fa-house', 'Inicio'),
         navItem('assets', 'fa-folder-open', 'Biblioteca de materiales'),
-      ])}
-      ${isAdmin ? navGroup('Contenido', [
+      ]) : ''}
+      ${has('taxonomy.manage') ? navGroup('Contenido', [
         navItem('brands', 'fa-tags', 'Marcas y líneas'),
         navItem('categories', 'fa-layer-group', 'Categorías'),
         navItem('labels', 'fa-bookmark', 'Etiquetas'),
+        navItem('geo', 'fa-earth-europe', 'Regiones y países'),
       ]) : ''}
-      ${state.currentUser.role === 'admin' || state.currentUser.role === 'marketing' ? navGroup('Herramientas', [
-        navItem('quality', 'fa-clipboard-check', 'Calidad del catálogo'),
-        navItem('kits', 'fa-box-open', 'Kits'),
-        ...(isAdmin ? [navItem('digest', 'fa-envelope-open-text', 'Resumen por email')] : []),
+      ${has('assets.manage') || has('comms.manage') ? navGroup('Herramientas', [
+        ...(has('assets.manage') ? [navItem('quality', 'fa-clipboard-check', 'Calidad del catálogo'), navItem('kits', 'fa-box-open', 'Kits')] : []),
+        ...(has('comms.manage') && wholeOrg ? [navItem('digest', 'fa-envelope-open-text', 'Resumen por email')] : []),
       ]) : ''}
-      ${isAdmin ? navGroup('Personas', [
-        navItem('users', 'fa-users', 'Usuarios'),
+      ${has('users.view') || has('roles.manage') ? navGroup('Personas', [
+        ...(has('users.view') ? [navItem('users', 'fa-users', wholeOrg ? 'Usuarios' : 'Mis distribuidores')] : []),
+        ...(has('roles.manage') ? [navItem('roles', 'fa-user-shield', 'Roles y permisos')] : []),
       ]) : ''}
-      ${isAdmin ? navGroup('Datos', [
-        navItem('analytics', 'fa-chart-line', 'Actividad'),
-        navItem('reports', 'fa-chart-pie', 'Informes'),
+      ${has('analytics.view') ? navGroup('Datos', [
+        navItem('zone', 'fa-map-location-dot', wholeOrg ? 'Métricas por zona' : 'Métricas de mi zona'),
+        ...(wholeOrg ? [navItem('analytics', 'fa-chart-line', 'Actividad'), navItem('reports', 'fa-chart-pie', 'Informes')] : []),
       ]) : ''}
       ${navGroup('Ayuda', [
         navItem('instructions', 'fa-book-open', 'Guía de uso'),
@@ -2904,23 +2907,13 @@ const renderUploadModal = () => {
           </div>
           
           <div class="form-row">
-            <div class="form-group">
-              <label class="form-label">Region</label>
-              <select id="upload-region" class="form-input">
-                <option value="">Select region</option>
-                <option value="GLOBAL">GLOBAL</option>
-                <option value="USA">USA</option>
-                <option value="LATAM">LATAM</option>
-                <option value="EUROPA">EUROPA</option>
-                <option value="MENA">MENA</option>
-                <option value="ASIA">ASIA</option>
-              </select>
+            <div class="form-group" style="grid-column: 1 / -1;">
+              <label class="form-label">Países y visibilidad</label>
+              <input type="hidden" id="upload-region" value="" />
+              <div id="upload-targeting" class="bc-upload-targeting"></div>
             </div>
             
-            <div class="form-group">
-              <label class="form-label">Country <span style="color: #9ca3af; font-size: 0.75rem; font-weight: 400;">(Optional)</span></label>
-              <input id="upload-country" type="text" list="countries-datalist" autocomplete="off" class="form-input" placeholder="Escribe para buscar un país..." />
-            </div>
+            <input type="hidden" id="upload-country" value="" />
           </div>
           
           <div class="form-row">
@@ -4829,7 +4822,8 @@ const render = () => {
       pageContent = renderInstructionsPage()
       break
     case 'users':
-      pageContent = renderUsersPage()
+      // v2: users with filters, countries and invitation links (admin-people.js)
+      pageContent = window.BCAdmin ? BCAdmin.renderPage('users') : renderUsersPage()
       break
     case 'brands':
       pageContent = renderBrandsPage()
@@ -4849,6 +4843,9 @@ const render = () => {
     case 'quality':
     case 'kits':
     case 'digest':
+    case 'roles':
+    case 'geo':
+    case 'zone':
       pageContent = window.BCAdmin ? BCAdmin.renderPage(state.currentPage) : ''
       break
   }
@@ -4887,6 +4884,7 @@ const render = () => {
   if (state.currentPage === 'reports' && state.reportsData.data && !state.reportsData.loading) {
     requestAnimationFrame(() => drawReportsCharts())
   }
+  window.BCAdmin?.afterRender?.()
 }
 
 // NEW FUNCTION: Render modals independently

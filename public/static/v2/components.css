@@ -2565,3 +2565,25 @@ kbd {
 @media (max-width: 640px) {
   .vc-selecting .vc-toast { bottom: calc(var(--space-6) + 120px); }
 }
+
+/* v2: private badge, "Ver como usuario" banner, PBSerum logo */
+.vc-card__private, .vc-ql__badge--private {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: #7a3cff; color: #fff;
+}
+.vc-card__private { padding: 2px 8px; border-radius: var(--radius-full); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); }
+.vc-card__private .vc-icon, .vc-ql__badge--private .vc-icon { width: 12px; height: 12px; }
+.vc-viewas {
+  position: sticky; top: 0; z-index: 80;
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  background: #ffd84d; color: #3a2d00; font-size: var(--font-size-sm); text-align: center;
+}
+.vc-viewas .vc-icon { width: 18px; height: 18px; }
+.vc-viewas .vc-btn { background: #3a2d00; color: #fff; border-color: #3a2d00; }
+.vc-logo__wordmark { height: 26px; width: auto; display: block; }
+.vc-logo__product { font-weight: var(--font-weight-semibold); letter-spacing: .01em; padding-left: var(--space-3); margin-left: var(--space-1); border-left: 1px solid rgba(255, 255, 255, .35); }
+@media (max-width: 640px) {
+  .vc-logo__wordmark { height: 20px; }
+  .vc-logo__product { display: none; }
+}

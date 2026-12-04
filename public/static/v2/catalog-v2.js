@@ -57,6 +57,10 @@ function readJson(key, fallback) {
 // both languages (material_types.display_name_es / display_name_en).
 // ============================================
 const plural = (n, one, many) => (n === 1 ? one : many)
+// The signed-in user (or, during "Ver como usuario", the viewed one).
+function currentUser() {
+  return state.viewAs ? state.viewAs.user : readJson('catalog_user', {})
+}
 const I18N = {
   es: {
     dateLocale: 'es-ES',
@@ -197,6 +201,10 @@ const I18N = {
     assetLinkFailed: 'No se pudo copiar el enlace',
     backToTop: 'Volver arriba',
     summaryAria: 'Resumen',
+    privateBadge: 'Privado',
+    viewAsBanner: (name, by) => `Estás viendo el catálogo como <strong>${name}</strong> (solo lectura). Lo has abierto tú, ${by}.`,
+    viewAsExit: 'Salir de esta vista',
+    readOnlyViewAs: 'Solo lectura mientras ves como otro usuario',
     sinceLastVisit: (n) => `Nuevo desde tu última visita · ${n}`,
     kitsRail: 'Kits de marketing',
     kitCount: (n) => `${n} ${plural(n, 'material', 'materiales')}`,
@@ -370,6 +378,10 @@ const I18N = {
     assetLinkFailed: "Couldn't copy the link",
     backToTop: 'Back to top',
     summaryAria: 'Summary',
+    privateBadge: 'Private',
+    viewAsBanner: (name, by) => `You are viewing the catalogue as <strong>${name}</strong> (read-only). Opened by ${by}.`,
+    viewAsExit: 'Leave this view',
+    readOnlyViewAs: 'Read-only while viewing as another user',
     sinceLastVisit: (n) => `New since your last visit · ${n}`,
     kitsRail: 'Marketing kits',
     kitCount: (n) => `${n} ${plural(n, 'material', 'materials')}`,
@@ -433,6 +445,8 @@ const LANGUAGE_NAMES = {
   UKR: { es: 'Ucraniano', en: 'Ukrainian', short: 'UK' },
   TUR: { es: 'Turco', en: 'Turkish', short: 'TR' },
   ZHO: { es: 'Chino', en: 'Chinese', short: 'ZH' },
+  // Logos, images, packshots…: valid in any language.
+  MUL: { es: 'Sin idioma (todos)', en: 'Any language', short: '' },
 }
 const LANGUAGE_ALIASES = { ES: 'ESP', SPA: 'ESP', EN: 'ENG', PT: 'POR', FR: 'FRA', FRE: 'FRA', IT: 'ITA', DE: 'DEU', GER: 'DEU', AR: 'ARA', RU: 'RUS', PL: 'POL', UK: 'UKR', TR: 'TUR', ZH: 'ZHO', CHI: 'ZHO' }
 
@@ -464,7 +478,12 @@ const checkAuth = async () => {
       window.location.href = loginUrl
       return false
     }
-    if (response.data.user) {
+    state.materialLanguages = response.data.material_languages || []
+    if (response.data.impersonated_by) {
+      // "Ver como usuario": keep the viewed user in memory only, so the
+      // admin's own saved session is untouched.
+      state.viewAs = { by: response.data.impersonated_by, user: response.data.user }
+    } else if (response.data.user) {
       // Keep fields only the login response carries (country, language…).
       const merged = { ...readJson('catalog_user', {}), ...response.data.user }
       storageSet('catalog_user', JSON.stringify(merged), { alsoSession: true })
@@ -1131,6 +1150,8 @@ const state = {
   previousVisit: null, // previous visit (server), for "Nuevo desde tu última visita"
   isStaff: false,
   digestOptIn: true,
+  viewAs: null, // { by: { id, name }, user } while an admin views as someone
+  materialLanguages: [], // the user's default material languages
 }
 state.lang = initialLanguage()
 
@@ -1338,8 +1359,8 @@ function downloadedIds() {
 function renderHeaderBar() {
   const actions = document.getElementById('header-actions')
   if (!actions) return
-  const user = readJson('catalog_user', {})
-  const canAdmin = user.role === 'admin' || user.role === 'marketing'
+  const user = currentUser()
+  const canAdmin = !state.viewAs && (user.role === 'admin' || user.role === 'marketing' || state.isStaff)
   const initials = String(user.name || '?').trim().split(/\s+/).slice(0, 2).map((p) => p.charAt(0).toUpperCase()).join('') || '?'
   const newCount = state.allAssets.filter(isNewAsset).length
   const roleLabel = user.role ? t(`role_${user.role}`) : ''
@@ -1517,6 +1538,7 @@ async function loadInitialData() {
   buildSearchIndex()
   buildVocabulary()
   const pendingAssetId = readUrlState()
+  applyDefaultLanguages()
   state.searchTokens = parseQuery(state.searchQuery)
   if (!state.sortExplicit) state.sort = state.searchTokens.length ? 'relevance' : 'recent'
 
@@ -1535,6 +1557,7 @@ async function loadInitialData() {
     showToast(t('kitNotFound'))
   }
   if (pendingAssetId && state.assetsById.has(pendingAssetId)) openQuickLook(pendingAssetId)
+  renderViewAsBanner()
   loadActivity()
 }
 
@@ -1730,7 +1753,7 @@ function writeUrlState() {
 function renderHero() {
   const hero = document.getElementById('hero')
   if (!hero) return
-  const user = readJson('catalog_user', {})
+  const user = currentUser()
   const firstName = String(user.name || '').trim().split(/\s+/)[0]
   const lineCount = state.brands.filter((b) => state.allAssets.some((a) => assetBrandIds(a).has(b.id))).length
 
@@ -1928,6 +1951,7 @@ function syncCheckboxes() {
 }
 
 function toggleFilterValue(checkbox) {
+  if (checkbox.dataset.kind === 'lang') rememberLanguageChoice()
   const set = selectedSetFor(checkbox.dataset.kind)
   const id = parseFilterId(checkbox.dataset.kind, checkbox.dataset.id)
   if (checkbox.checked) set.add(id)
@@ -1936,6 +1960,7 @@ function toggleFilterValue(checkbox) {
 }
 
 function removeActiveFilter(kind, rawId) {
+  if (kind === 'lang') rememberLanguageChoice()
   selectedSetFor(kind).delete(parseFilterId(kind, rawId))
   syncCheckboxes()
   applyFilters({ animate: true })
@@ -1944,6 +1969,7 @@ function removeActiveFilter(kind, rawId) {
 // "Show me only this": used by the quick look's line/category chips, the
 // autocomplete and the command palette.
 function setOnlyFilter(kind, rawId) {
+  if (kind === 'lang') rememberLanguageChoice()
   const set = selectedSetFor(kind)
   set.clear()
   set.add(parseFilterId(kind, rawId))
@@ -1953,6 +1979,7 @@ function setOnlyFilter(kind, rawId) {
 }
 
 function clearFilters() {
+  rememberLanguageChoice()
   state.selectedBrandIds.clear()
   state.selectedMaterialTypeIds.clear()
   state.selectedFileTypes.clear()
@@ -2009,6 +2036,10 @@ function toggleNewOnly(force) {
 }
 
 function toggleFavorite(assetId) {
+  if (state.viewAs) {
+    showToast(t('readOnlyViewAs'))
+    return
+  }
   const isFav = state.favorites.has(assetId)
   if (isFav) state.favorites.delete(assetId)
   else state.favorites.add(assetId)
@@ -2517,7 +2548,8 @@ function renderCard(asset) {
           : kindPlaceholder(asset)}
         <span class="vc-card__badges">
           <span class="vc-card__filetype">${escapeHtml(extLabel(asset))}</span>
-          ${langCode ? `<span class="vc-card__lang" title="${escapeHtml(languageName(langCode))}">${escapeHtml(languageShort(langCode))}</span>` : ''}
+          ${langCode && langCode !== 'MUL' ? `<span class="vc-card__lang" title="${escapeHtml(languageName(langCode))}">${escapeHtml(languageShort(langCode))}</span>` : ''}
+          ${asset.visibility === 'private' ? `<span class="vc-card__private">${icon('icon-key')} ${escapeHtml(t('privateBadge'))}</span>` : ''}
           ${isNewAsset(asset) ? `<span class="vc-card__new">${icon('icon-sparkles')} ${escapeHtml(t('newBadge'))}</span>` : ''}
         </span>
         <span class="vc-card__hint">${icon('icon-eye')} ${escapeHtml(t('quickLook'))}</span>
@@ -2679,7 +2711,8 @@ function renderQuickLook(asset) {
       <div>
         <div class="vc-ql__badges">
           <span class="vc-ql__badge" style="background:${info.color};">${icon(info.icon)} ${escapeHtml(extLabel(asset))}</span>
-          ${langCode ? `<span class="vc-ql__badge vc-ql__badge--lang">${escapeHtml(languageShort(langCode))}</span>` : ''}
+          ${langCode && langCode !== 'MUL' ? `<span class="vc-ql__badge vc-ql__badge--lang">${escapeHtml(languageShort(langCode))}</span>` : ''}
+          ${asset.visibility === 'private' ? `<span class="vc-ql__badge vc-ql__badge--private">${icon('icon-key')} ${escapeHtml(t('privateBadge'))}</span>` : ''}
           ${isNewAsset(asset) ? `<span class="vc-ql__badge vc-ql__badge--new">${icon('icon-sparkles')} ${escapeHtml(t('newBadge'))}</span>` : ''}
         </div>
         <h2 class="vc-ql__title" id="ql-title">${escapeHtml(title)}</h2>
@@ -2984,6 +3017,57 @@ async function copyAssetLink(assetId) {
 
 let toastTimer = null
 
+// ---- Default material languages (set per user in the admin panel) ----
+// Applied when the link doesn't choose languages and the viewer hasn't
+// changed them in this session; "Sin idioma" materials always come along.
+function rememberLanguageChoice() {
+  try {
+    window.sessionStorage.setItem('v2_lang_choice', '1')
+  } catch {
+    /* private mode */
+  }
+}
+function applyDefaultLanguages() {
+  if (state.selectedLanguages.size || !state.materialLanguages.length) return
+  let chosen = null
+  try {
+    chosen = window.sessionStorage.getItem('v2_lang_choice')
+  } catch {
+    chosen = null
+  }
+  if (chosen) return
+  const present = new Set(state.languageFacets.map((f) => f.id))
+  const wanted = [...state.materialLanguages, 'MUL'].filter((code) => present.has(code))
+  // Nothing to narrow down if the user's languages already cover everything.
+  if (!wanted.length || wanted.length >= present.size) return
+  wanted.forEach((code) => state.selectedLanguages.add(code))
+}
+
+// ---- "Ver como usuario" banner ----
+function renderViewAsBanner() {
+  document.getElementById('viewas-banner')?.remove()
+  if (!state.viewAs) return
+  document.body.classList.add('vc-viewing-as')
+  document.body.insertAdjacentHTML('afterbegin', `
+    <div class="vc-viewas" id="viewas-banner" role="status">
+      ${icon('icon-eye')}
+      <span>${t('viewAsBanner', escapeHtml(state.viewAs.user.name || state.viewAs.user.email), escapeHtml(state.viewAs.by.name))}</span>
+      <button type="button" class="vc-btn vc-btn--sm" onclick="stopViewAs()">${escapeHtml(t('viewAsExit'))}</button>
+    </div>
+  `)
+}
+
+async function stopViewAs() {
+  try {
+    await axios.post('/api/auth/view-as/stop')
+  } catch {
+    /* the cookie expires within the hour anyway */
+  }
+  window.close()
+  setTimeout(() => window.location.replace('/admin'), 150)
+}
+
+
 // ============================================
 // Account state, kits, multi-select and ZIP downloads (v2)
 // ============================================
@@ -3000,6 +3084,14 @@ async function syncAccountState() {
   }
   state.isStaff = !!me.isStaff
   state.digestOptIn = me.digestOptIn !== false
+  if (me.impersonatedBy) {
+    // Viewing as someone: show their favourites, write nothing.
+    state.favorites = new Set((me.favorites || []).map(Number))
+    state.previousVisit = me.lastSeenAt || null
+    renderHeaderBar()
+    applyFilters()
+    return
+  }
   const server = new Set((me.favorites || []).map(Number))
   const localOnly = Array.from(state.favorites).filter((id) => !server.has(id))
   if (localOnly.length) api.importFavorites(localOnly).catch(() => {})

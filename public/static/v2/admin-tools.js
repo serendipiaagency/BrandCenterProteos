@@ -314,12 +314,18 @@
     }
     const materialType = (state.materialTypes || []).find((mt) => mt.name === categoryName)
 
+    // Where it applies: one country ("C:MX") when the name says so,
+    // otherwise a whole region, otherwise the batch default.
     let region = null
-    if (has('cofepris') || has('mexico') || has('latam') || has('brasil') || has('anvisa')) region = 'LATAM'
-    else if (has('usa') || has('fda') || has('us')) region = 'USA'
-    else if (has('mena') || has('gcc') || has('dubai')) region = 'MENA'
-    else if (has('asia') || has('vietnam') || has('china')) region = 'ASIA'
-    else if (has('global')) region = 'GLOBAL'
+    if (has('cofepris') || has('mexico') || has('mex')) region = 'C:MX'
+    else if (has('brasil') || has('anvisa') || has('br')) region = 'C:BR'
+    else if (has('vietnam')) region = 'C:VN'
+    else if (has('ucrania') || has('ukranian') || has('ukrainian')) region = 'C:UA'
+    else if (has('latam')) region = 'LATAM'
+    else if (has('usa') || has('fda')) region = 'USA'
+    else if (has('mena') || has('gcc')) region = 'MENA'
+    else if (has('asia')) region = 'ASIA'
+    else if (has('global')) region = 'ALL'
 
     let regulatory = null
     if (/\bnon ?eu\b/.test(text) || has('noeu')) regulatory = 'NON-EU'
@@ -334,10 +340,16 @@
   const MultiUpload = {
     running: false,
     items: [],
-    defaults: { language: '', region: 'GLOBAL', regulatory: 'GLOBAL', brandIds: [], materialTypeId: '' },
+    defaults: { language: '', countries: null, regulatory: 'GLOBAL', brandIds: [], materialTypeId: '' },
+    geo: [],
     root: null,
 
     open() {
+      BCGeo.load().then((g) => {
+        this.geo = g
+        if (this.defaults.countries === null) this.defaults.countries = g.flatMap((r) => r.countries.map((c) => c.code))
+        this.paint()
+      })
       if (!this.root) {
         this.root = document.createElement('div')
         this.root.id = 'bc-multi-upload'
@@ -396,11 +408,24 @@
       else this.defaults[field] = el.value
     },
 
+    countriesFor(choice) {
+      if (!choice) return this.defaults.countries || []
+      if (choice === 'ALL') return this.geo.flatMap((r) => r.countries.map((c) => c.code))
+      if (choice.startsWith('C:')) return [choice.slice(2)]
+      return BCGeo.countriesOfRegion(this.geo, choice)
+    },
+
+    placeOptions() {
+      const singles = new Set(this.items.map((i) => i.region).filter((r) => r && r.startsWith('C:')))
+      const countryName = (code) => this.geo.flatMap((r) => r.countries).find((c) => c.code === code)?.name_es || code
+      return [['', 'Por defecto'], ['ALL', 'Todos los países'], ...this.geo.map((r) => [r.code, `${r.name_es} (completa)`]), ...[...singles].map((c) => [c, `Solo ${countryName(c.slice(2))}`])]
+    },
+
     resolved(item) {
       // Per-file value, else the shared default.
       return {
         language: item.language || this.defaults.language || 'ENG',
-        region: item.region || this.defaults.region || null,
+        countries: this.countriesFor(item.region),
         regulatory: item.regulatory || this.defaults.regulatory || 'GLOBAL',
         brandIds: item.brandIds.length ? item.brandIds : this.defaults.brandIds,
         materialTypeId: item.materialTypeId || this.defaults.materialTypeId || null,
@@ -410,6 +435,10 @@
     async start() {
       const pending = this.items.filter((i) => i.status === 'pending' || i.status === 'error')
       if (!pending.length) return
+      if (pending.some((i) => !this.resolved(i).countries.length)) {
+        notify('Hay archivos sin países: elige países por archivo o en «Valores por defecto».', 'error')
+        return
+      }
       const missingLine = pending.filter((i) => !this.resolved(i).brandIds.length)
       if (missingLine.length) {
         notify(`${missingLine.length} archivo(s) sin línea de producto: elige una por archivo o en «Valores por defecto».`, 'error')
@@ -454,13 +483,20 @@
           brand_ids: v.brandIds,
           sub_brand_id: null,
           material_type_id: v.materialTypeId ? Number(v.materialTypeId) : null,
-          region: v.region,
+          region: null,
           country: null,
           regulatory: v.regulatory,
           language: v.language,
           created_by: state.currentUser.id,
         })
         item.progress = 100
+        if (created?.id && window.BCAdmin?.targeting) {
+          try {
+            await window.BCAdmin.targeting.save(created.id, { visibility: 'public', countries: v.countries, audience: [] })
+          } catch (err) {
+            item.message = 'Subido; revisa sus países (' + (err?.response?.data?.error || err.message) + ')'
+          }
+        }
         if (Thumbs.kind(item.file.type, item.file.name) && created?.id) {
           item.status = 'thumb'
           this.paintItem(item)
@@ -519,7 +555,7 @@
             <label>Líneas ${auto('brandIds')}<select class="form-input" multiple size="3" onchange="BCAdmin.multi.update('${item.key}','brandIds',this)">${this.brandOptions(item.brandIds)}</select></label>
             <label>Categoría ${auto('materialTypeId')}<select class="form-input" onchange="BCAdmin.multi.update('${item.key}','materialTypeId',this.value)">${this.optionList(this.typeOptions(), item.materialTypeId)}</select></label>
             <label>Idioma ${auto('language')}<select class="form-input" onchange="BCAdmin.multi.update('${item.key}','language',this.value)">${this.optionList([['', 'Por defecto']].concat(LANGUAGES.map((l) => [l.code, l.label])), item.language)}</select></label>
-            <label>Región ${auto('region')}<select class="form-input" onchange="BCAdmin.multi.update('${item.key}','region',this.value)">${this.optionList([['', 'Por defecto']].concat(REGIONS.map((r) => [r, r])), item.region)}</select></label>
+            <label>Países ${auto('region')}<select class="form-input" onchange="BCAdmin.multi.update('${item.key}','region',this.value)">${this.optionList(this.placeOptions(), item.region)}</select></label>
           </div>
         </div>`
     },
@@ -561,9 +597,9 @@
                   <label>Líneas<select class="form-input" multiple size="3" onchange="BCAdmin.multi.setDefault('brandIds',this)">${this.brandOptions(d.brandIds)}</select></label>
                   <label>Categoría<select class="form-input" onchange="BCAdmin.multi.setDefault('materialTypeId',this)">${this.optionList(this.typeOptions(), d.materialTypeId)}</select></label>
                   <label>Idioma<select class="form-input" onchange="BCAdmin.multi.setDefault('language',this)">${this.optionList([['', 'English']].concat(LANGUAGES.map((l) => [l.code, l.label])), d.language)}</select></label>
-                  <label>Región<select class="form-input" onchange="BCAdmin.multi.setDefault('region',this)">${this.optionList(REGIONS.map((r) => [r, r]), d.region)}</select></label>
                   <label>Regulatorio<select class="form-input" onchange="BCAdmin.multi.setDefault('regulatory',this)">${this.optionList([['GLOBAL', 'GLOBAL'], ['EU', 'EU'], ['NON-EU', 'NON-EU']], d.regulatory)}</select></label>
                 </div>
+                <div class="bc-mu-countries"><span class="bc-mu-countries__label">Países por defecto</span><div id="bc-mu-countries"></div></div>
               </details>
 
               <div class="bc-mu-list">${this.items.map((i) => this.itemRow(i)).join('')}</div>
@@ -577,6 +613,10 @@
             </div>
           </div>
         </div>`
+      const host = document.getElementById('bc-mu-countries')
+      if (host && this.defaults.countries !== null && window.BCCountryPicker) {
+        BCCountryPicker.mount(host, { value: this.defaults.countries, onChange: (v) => (this.defaults.countries = v) })
+      }
     },
   }
 

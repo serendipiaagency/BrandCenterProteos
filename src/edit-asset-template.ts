@@ -23,6 +23,9 @@ export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: 
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/axios@1.6.0/dist/axios.min.js"></script>
+  <link href="/static/v2/tokens.css?v=3" rel="stylesheet" />
+  <link href="/static/v2/admin-tools.css?v=3" rel="stylesheet" />
+  <script src="/static/v2/country-picker.js?v=1"></script>
 </head>
 <body class="bg-gray-50">
   <div class="min-h-screen p-8">
@@ -220,41 +223,14 @@ export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: 
           </div>
         </div>
         
-        <div class="grid grid-cols-2 gap-6 mb-6">
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-2">
-              Regions (Ctrl/Cmd + Click for multiple)
-            </label>
-            <select 
-              id="regions"
-              name="regions"
-              multiple
-              size="6"
-              class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="GLOBAL" ${regions.includes('GLOBAL') ? 'selected' : ''}>GLOBAL</option>
-              <option value="USA" ${regions.includes('USA') ? 'selected' : ''}>USA</option>
-              <option value="LATAM" ${regions.includes('LATAM') ? 'selected' : ''}>LATAM</option>
-              <option value="EUROPA" ${regions.includes('EUROPA') ? 'selected' : ''}>EUROPA</option>
-              <option value="MENA" ${regions.includes('MENA') ? 'selected' : ''}>MENA</option>
-              <option value="ASIA" ${regions.includes('ASIA') ? 'selected' : ''}>ASIA</option>
-            </select>
-          </div>
-          
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-2">
-              Country (Optional)
-            </label>
-            <input 
-              type="text" 
-              id="country"
-              name="country"
-              value="${asset.country || ''}"
-              class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
+        <!-- v2: included/excluded countries and private audience (country-picker.js) -->
+        <div class="mb-6">
+          <label class="block text-sm font-medium text-gray-700 mb-2">Países y visibilidad</label>
+          <select id="regions" name="regions" multiple hidden></select>
+          <input type="hidden" id="country" name="country" value="" />
+          <div id="edit-targeting" class="bc-upload-targeting">Cargando…</div>
         </div>
-        
+
         <div class="grid grid-cols-2 gap-6 mb-6">
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-2">
@@ -545,6 +521,64 @@ export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: 
       }
     };
     
+    // ---- Países y visibilidad ----
+    const targeting = { countries: [], visibility: 'public', audience: [] };
+    let people = [];
+    const escT = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+    function paintAudience() {
+      const host = document.getElementById('edit-audience');
+      const chosen = people.filter((p) => targeting.audience.includes(p.id));
+      host.querySelector('[data-chosen]').innerHTML = chosen.map((p) => '<span class="bc-tag">' + escT(p.name) + ' <button type="button" data-rm="' + p.id + '" aria-label="Quitar">×</button></span>').join('') || '<span class="bc-small" style="color:#5b6675">Nadie todavía. El equipo interno siempre lo ve.</span>';
+    }
+    (async () => {
+      const host = document.getElementById('edit-targeting');
+      try {
+        const [t, p] = await Promise.all([
+          axios.get('/api/assets/${asset.id}/targeting'),
+          axios.get('/api/people').catch(() => ({ data: { people: [] } })),
+        ]);
+        Object.assign(targeting, { countries: t.data.countries, visibility: t.data.visibility, audience: t.data.audience.map((u) => u.id) });
+        people = p.data.people.filter((x) => x.active);
+      } catch (err) {
+        host.textContent = 'No se pudieron cargar los países de este material.';
+        return;
+      }
+      host.innerHTML = '<div class="bc-vis" role="radiogroup" aria-label="Visibilidad">'
+        + '<label><input type="radio" name="vis" value="public"' + (targeting.visibility !== 'private' ? ' checked' : '') + '> Por países</label>'
+        + '<label><input type="radio" name="vis" value="private"' + (targeting.visibility === 'private' ? ' checked' : '') + '> Privado (solo usuarios concretos)</label></div>'
+        + '<div id="edit-countries"' + (targeting.visibility === 'private' ? ' hidden' : '') + '></div>'
+        + '<div id="edit-audience"' + (targeting.visibility === 'private' ? '' : ' hidden') + '>'
+        + '<input type="search" class="w-full px-4 py-2 border border-gray-300 rounded-lg" placeholder="Busca usuarios por nombre, email o distribuidor…" data-search>'
+        + '<div class="bc-aud-results" data-results></div><div class="bc-tags" data-chosen></div></div>';
+      if (!targeting.countries.length) {
+        const regions = await BCGeo.load();
+        targeting.countries = regions.flatMap((r) => r.countries.map((c) => c.code));
+      }
+      BCCountryPicker.mount(document.getElementById('edit-countries'), { value: targeting.countries, onChange: (v) => (targeting.countries = v) });
+      paintAudience();
+      host.querySelectorAll('input[name="vis"]').forEach((r) => r.addEventListener('change', () => {
+        targeting.visibility = host.querySelector('input[name="vis"]:checked').value;
+        document.getElementById('edit-countries').hidden = targeting.visibility === 'private';
+        document.getElementById('edit-audience').hidden = targeting.visibility !== 'private';
+      }));
+      const aud = document.getElementById('edit-audience');
+      aud.addEventListener('input', (ev) => {
+        if (!ev.target.matches('[data-search]')) return;
+        const q = ev.target.value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+        aud.querySelector('[data-results]').innerHTML = q.length < 2 ? '' : people
+          .filter((p) => !targeting.audience.includes(p.id) && (p.name + ' ' + p.email + ' ' + (p.distributor || '')).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(q))
+          .slice(0, 8).map((p) => '<button type="button" class="bc-kit-hit" data-add="' + p.id + '">+ ' + escT(p.name) + ' <small>' + escT(p.distributor || p.email) + '</small></button>').join('');
+      });
+      aud.addEventListener('click', (ev) => {
+        const add = ev.target.closest('[data-add]');
+        const rm = ev.target.closest('[data-rm]');
+        if (add) targeting.audience.push(Number(add.dataset.add));
+        else if (rm) targeting.audience = targeting.audience.filter((id) => id !== Number(rm.dataset.rm));
+        else return;
+        paintAudience();
+      });
+    })();
+
     document.getElementById('edit-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       
@@ -591,6 +625,18 @@ export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: 
           axios.put('/api/assets/${asset.id}/labels', { label_ids })
         ]);
         console.log('✅ Update response:', response.data);
+
+        // Countries / private audience (after the main update, which also
+        // writes the classic region field).
+        try {
+          await axios.put('/api/assets/${asset.id}/targeting', {
+            visibility: targeting.visibility,
+            countries: targeting.visibility === 'private' ? [] : targeting.countries,
+            audience: targeting.visibility === 'private' ? targeting.audience : [],
+          });
+        } catch (targetError) {
+          alert('Material guardado, pero no sus países: ' + (targetError.response?.data?.error || targetError.message));
+        }
 
         // Replace main file if a new one was uploaded
         if (pendingFileReplacement) {

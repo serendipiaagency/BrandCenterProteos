@@ -27,7 +27,7 @@ export const V2CatalogPage: FC<V2CatalogPageProps> = ({ brandFilter, categoryFil
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
         <link href="/static/v2/tokens.css?v=3" rel="stylesheet" />
-        <link href="/static/v2/components.css?v=10" rel="stylesheet" />
+        <link href="/static/v2/components.css?v=11" rel="stylesheet" />
         <style>{`
           .vc-icon { width: 1em; height: 1em; display: inline-block; vertical-align: -0.125em; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; fill: none; }
           .vc-icon--fill { fill: currentColor; stroke: none; }
@@ -53,8 +53,8 @@ export const V2CatalogPage: FC<V2CatalogPageProps> = ({ brandFilter, categoryFil
         <header class="vc-header">
           <div class="vc-header__inner">
             <a href="/catalog-v2" class="vc-logo">
-              <img src="/static/v2/brand/pbserum-favicon-192.png" alt="" class="vc-logo__mark" />
-              PBSerum Brand Center
+              <img src="/static/v2/brand/pbserum-logo-white.svg" alt="PBSerum" class="vc-logo__wordmark" width="148" height="26" />
+              <span class="vc-logo__product">Brand Center</span>
             </a>
             <button class="vc-btn vc-btn--ghost" id="favorites-toggle" onclick="toggleFavoritesOnly()" style="background:rgba(255,255,255,.14); border-color:transparent; color:#fff; margin-left:auto;">
               <svg class="vc-icon"><use href="#icon-heart"></use></svg> Mis favoritos
@@ -148,7 +148,7 @@ export const V2CatalogPage: FC<V2CatalogPageProps> = ({ brandFilter, categoryFil
             ${categoryFilter ? `window.CATEGORY_FILTER = ${JSON.stringify(categoryFilter)};` : ''}
           `}} />
         )}
-        <script src="/static/v2/catalog-v2.js?v=11"></script>
+        <script src="/static/v2/catalog-v2.js?v=12"></script>
       </body>
     </html>
   )

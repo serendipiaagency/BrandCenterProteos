@@ -5,6 +5,7 @@ import type { FC } from 'hono/jsx'
 import { changePasswordHTML } from './change-password-html'
 import { V2CatalogPage } from './v2-catalog-template'
 import { V2LoginPage } from './v2-login-template'
+import { V2InvitePage } from './v2-invite-template'
 import { registerV2Features } from './v2-features'
 import { registerV2People } from './v2-people'
 import { forgotPasswordHTML } from './forgot-password-html'
@@ -3856,15 +3857,17 @@ app.get('/admin', (c) => {
         {/* v2 look: tokens + a theme layer over the existing admin classes */}
         <link href="/static/v2/tokens.css?v=3" rel="stylesheet" />
         <link href="/static/v2/admin-theme.css?v=3" rel="stylesheet" />
-        <link href="/static/v2/admin-tools.css?v=2" rel="stylesheet" />
+        <link href="/static/v2/admin-tools.css?v=3" rel="stylesheet" />
         <script src="https://cdn.tailwindcss.com"></script>
         <script src="https://cdn.jsdelivr.net/npm/axios@1.6.0/dist/axios.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
       </head>
       <body>
         <div id="app"></div>
-        <script src="/static/app.js?v=31"></script>
-        <script src="/static/v2/admin-tools.js?v=3"></script>
+        <script src="/static/app.js?v=32"></script>
+        <script src="/static/v2/country-picker.js?v=1"></script>
+        <script src="/static/v2/admin-tools.js?v=4"></script>
+        <script src="/static/v2/admin-people.js?v=1"></script>
       </body>
     </html>
   )
@@ -4040,6 +4043,16 @@ app.post('/api/public/login', async (c) => {
 // still holding one simply signs in again.
 app.post('/api/public/verify-token', async (c) => {
   try {
+    // "Ver como usuario": the session cookie pair wins over any saved token.
+    const viewing = c.get('user')
+    if (viewing?.impersonatedBy) {
+      return c.json({
+        valid: true,
+        user: { id: viewing.id, email: viewing.email, name: viewing.name, role: viewing.role, country: viewing.country, language: viewing.language },
+        impersonated_by: viewing.impersonatedBy,
+        material_languages: viewing.materialLanguages,
+      })
+    }
     const body = await c.req.json().catch(() => ({}))
     const secret = c.env.SESSION_SECRET
     if (!secret) return c.json({ valid: false }, 401)
@@ -4056,8 +4069,14 @@ app.post('/api/public/verify-token', async (c) => {
     if (!user) {
       return c.json({ valid: false }, 401)
     }
-    
-    return c.json({ valid: true, user })
+    const prefs: any = await c.env.DB.prepare('SELECT material_languages FROM user_state WHERE user_id = ?').bind(userId).first().catch(() => null)
+    let materialLanguages: string[] = []
+    try {
+      materialLanguages = prefs?.material_languages ? JSON.parse(prefs.material_languages) : []
+    } catch {
+      materialLanguages = []
+    }
+    return c.json({ valid: true, user, material_languages: materialLanguages })
   } catch (error) {
     return c.json({ valid: false }, 401)
   }
@@ -4071,6 +4090,12 @@ app.post('/api/public/verify-token', async (c) => {
 // is kept below at /login-v1 for comparison while v2 is being reviewed.
 app.get('/login', (c) => {
   return c.html(<V2LoginPage />)
+})
+
+// Invitation link: create a password and sign in (src/v2-invite-template.tsx).
+app.get('/invite/:token', (c) => {
+  c.header('Referrer-Policy', 'no-referrer')
+  return c.html(<V2InvitePage />)
 })
 
 app.get('/login-v1', (c) => {
