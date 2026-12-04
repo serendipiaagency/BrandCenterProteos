@@ -207,3 +207,7 @@
 }
 .bc-wordmark { height: 22px; width: auto; display: block; flex: none; }
 .ad-login__brand .bc-wordmark { height: 26px; }
+.bc-icon-action { width: 34px; height: 34px; display: inline-grid; place-items: center; border: 1px solid var(--color-border, #e3e8ef); border-radius: 8px; background: var(--color-bg-surface, #fff); color: var(--gray-700, #3d4653); cursor: pointer; }
+.bc-icon-action + .bc-icon-action { margin-left: .25rem; }
+.bc-icon-action:hover { border-color: var(--accent-500, #0071f2); color: var(--accent-600, #005ed0); }
+.bc-icon-action:focus-visible { outline: 2px solid var(--color-focus-ring, #0071f2); outline-offset: 2px; }

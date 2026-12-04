@@ -679,7 +679,9 @@ const loadInitialData = async () => {
     
     // Filter brands based on user's brands_access
     // Admin and marketing see all brands, others see only assigned brands
-    if (state.currentUser.role === 'admin' || state.currentUser.role === 'marketing') {
+    // Whoever sees the whole catalogue or assigns lines to users needs them all.
+    const perms = state.currentUser.permissions || []
+    if (state.currentUser.role === 'admin' || state.currentUser.role === 'marketing' || perms.includes('catalog.all') || perms.includes('users.manage')) {
       state.brands = brands
     } else {
       const userBrandsAccess = state.currentUser.brands_access || []
@@ -694,8 +696,8 @@ const loadInitialData = async () => {
     
     state.materialTypes = materialTypes
     
-    // Load all assets by default (no filters)
-    await loadAssets()
+    // Load all assets by default (no filters) — only for roles with a library
+    if (perms.includes('assets.manage') || perms.includes('catalog.all') || !perms.length) await loadAssets()
   } catch (error) {
     console.error('Error loading data:', error)
     showNotification('Error loading data', 'error')
@@ -2188,7 +2190,7 @@ const renderSidebar = () => {
         navItem('instructions', 'fa-book-open', 'Guía de uso'),
       ])}
 
-      <details class="ad-sidebar__filters" ${state.selectedBrand ? 'open' : ''}>
+      ${has('assets.manage') || has('catalog.all') ? `<details class="ad-sidebar__filters" ${state.selectedBrand ? 'open' : ''}>
         <summary>Filtrar biblioteca por marca</summary>
         <ul class="sidebar-menu">
           ${state.brands.map(brand => `
@@ -2214,7 +2216,7 @@ const renderSidebar = () => {
             </li>
           `).join('')}
         </ul>
-      </details>
+      </details>` : ''}
     </aside>
   `
 }

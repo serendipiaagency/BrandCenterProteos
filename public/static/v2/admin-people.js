@@ -81,7 +81,9 @@
       }
       return code
     },
-    countriesSummary(codes) {
+    countriesSummary(codes, role) {
+      const r = this.roles?.find((x) => x.key === role)
+      if (r && r.permissions.includes('catalog.all')) return '<span class="bc-muted">Todos (equipo interno)</span>'
       if (!codes.length) return '<span class="bc-warn">Sin países</span>'
       if (codes.length <= 2) return esc(codes.map((c) => this.countryName(c)).join(', '))
       return esc(BCGeo.describe(this.geo || [], codes)).slice(0, 80) + (codes.length > 2 ? ` <small class="bc-muted">(${codes.length})</small>` : '')
@@ -123,15 +125,15 @@
         <tr class="${p.active ? '' : 'is-inactive'}">
           <td><strong>${esc(p.name)}</strong><br><small class="bc-muted">${esc(p.email)}</small></td>
           <td>${esc(this.roleName(p.role))}</td>
-          <td>${this.countriesSummary(p.countries)}</td>
+          <td>${this.countriesSummary(p.countries, p.role)}</td>
           <td>${esc(p.distributor || '—')}</td>
           <td>${esc(p.language || '—')}</td>
           <td>${fmtDate(p.last_login)}</td>
           <td><span class="bc-pill ${p.active ? 'is-on' : 'is-off'}">${p.active ? 'Activo' : 'Inactivo'}</span></td>
           <td class="bc-row-actions">
-            ${canManage ? `<button class="btn-secondary bc-small-btn" onclick="BCAdmin.people.edit(${p.id})">Editar</button>` : ''}
-            ${canManage && p.active ? `<button class="btn-secondary bc-small-btn" onclick="BCAdmin.people.invite(${p.id})" title="Crear un enlace de acceso para compartir">Enlace</button>` : ''}
-            ${canViewAs && p.active && p.id !== state.currentUser.id && p.role !== 'admin' ? `<button class="btn-secondary bc-small-btn" onclick="BCAdmin.people.viewAs(${p.id})" title="Ver el catálogo como este usuario">Ver como</button>` : ''}
+            ${canManage ? `<button class="bc-icon-action" onclick="BCAdmin.people.edit(${p.id})" title="Editar" aria-label="Editar a ${esc(p.name)}"><i class="fas fa-pen"></i></button>` : ''}
+            ${canManage && p.active ? `<button class="bc-icon-action" onclick="BCAdmin.people.invite(${p.id})" title="Enlace de invitación para compartir" aria-label="Enlace de invitación para ${esc(p.name)}"><i class="fas fa-link"></i></button>` : ''}
+            ${canViewAs && p.active && p.id !== state.currentUser.id && p.role !== 'admin' ? `<button class="bc-icon-action" onclick="BCAdmin.people.viewAs(${p.id})" title="Ver el catálogo como este usuario" aria-label="Ver como ${esc(p.name)}"><i class="fas fa-eye"></i></button>` : ''}
           </td>
         </tr>`).join('') + (list.length > this.limit ? `<tr><td colspan="8" class="bc-empty-row"><button class="btn-secondary" onclick="BCAdmin.people.limit += 100; document.getElementById('bc-people-body').innerHTML = BCAdmin.people.rows()">Mostrar más (${list.length - this.limit})</button></td></tr>` : '')
     },
