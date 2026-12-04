@@ -6,6 +6,75 @@ esto está en https://brandcenter.pbserum.com hasta que se apruebe el paso a pro
 
 ---
 
+## 4 de diciembre de 2026 (tarde) — Limpieza del catálogo y paso a producción preparado
+
+### Limpieza del catálogo (en v2)
+
+Script `scripts/v2-catalog-cleanup.mjs`, reversible con `--undo`. Comparando antes y
+después lo que ve cada uno de los 164 distribuidores, nadie pierde ningún archivo. Hay
+81 pequeñas ganancias: el material que se conserva reúne las líneas y los países de
+sus copias.
+
+- **24 grupos de duplicados unidos.** Era el mismo archivo subido varias veces, casi
+  siempre una vez por línea de producto, porque el panel antiguo no permitía asignar
+  varias líneas a un material.
+  - Se conserva una copia con todas las líneas y países.
+  - Las otras 32 pasan a borrador (ocultas, no borradas).
+  - Los favoritos y los kits apuntan a la copia que queda.
+- **6 títulos que se repetían con archivos distintos** se diferencian: «(UE)» /
+  «(Global)», «(opción 1)» / «(opción 2)».
+- **Quedan para revisar 5 casos** con el mismo título y archivos distintos sin pista en
+  el nombre; probablemente son versiones antigua y nueva:
+  - VELURIA Leaflet 2026 EN;
+  - VELURIA Product Sheet ES y EN;
+  - CELLULITE Social Media;
+  - VisibleScience campaign.
+- **23 materiales sin categoría la reciben** por palabras clave (ficha, catálogo,
+  roll up, redes…).
+- **10 idiomas corregidos** cuando el título lo dice claramente. Se excluyen los
+  títulos bilingües y los doblajes, como el ucraniano.
+- **Panel de calidad:**
+  - solo cuenta materiales publicados;
+  - «sin países» sustituye a «sin región», porque ahora es lo que decide la
+    visibilidad;
+  - nota: 95/100.
+
+### Producción frente a GitHub (solo lectura)
+
+- **Los archivos públicos de producción son idénticos a la rama `main`**, y las páginas
+  que genera el servidor coinciden con su código. Lo que hay en GitHub es lo que
+  funciona hoy.
+- **El fallo de la subida simple también está en producción.** Hay un parche listo
+  para aplicar a `main`: `docs/produccion/hotfix-subida-simple.patch`. En la práctica
+  solo 4 materiales conservan la huella del fallo; los demás se corrigieron a mano en
+  la página de edición.
+
+### Paso a producción preparado
+
+- **Fallo grave evitado.** Fusionar `v2` en `main` tal cual habría conectado
+  producción a la base de datos y al almacenamiento de prueba. Ahora:
+  - `wrangler.jsonc` tiene la configuración de producción y la v2 se publica con
+    `wrangler.v2.jsonc`;
+  - los dos workflows comprueban la base de datos antes de publicar y se paran si no
+    corresponde.
+
+  Comprobado: v2 sigue usando su propia base de datos tras el cambio.
+- **Los enlaces antiguos** `/catalog`, `/brand/…` y `/category/…` llevan al catálogo
+  nuevo.
+- **Scripts preparados para producción:** cifrar contraseñas, clasificar y limpiar
+  exigen `--production --confirm-production`, y hay una comprobación previa de solo
+  lectura.
+  - Producción hoy: 181 usuarios activos, 278 materiales, 184 contraseñas en texto
+    plano y sin `SESSION_SECRET`.
+- **Guion completo** en `docs/produccion/paso-a-produccion.md`: pasos, comprobaciones,
+  vuelta atrás con el punto de restauración de D1 y texto de aviso para los
+  distribuidores.
+- **PR #3 en borrador** de `v2` a `main` para revisar
+  (https://github.com/serendipiaagency/BrandCenterProteos/pull/3). Al estar en
+  borrador, GitHub no deja fusionarla.
+
+---
+
 ## 4 de diciembre de 2026 — Usuarios, países, roles y materiales privados
 
 Lo que faltaba de la propuesta al cliente. Como no van a enviarnos datos, todo se ha
