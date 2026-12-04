@@ -205,7 +205,8 @@
   if (typeof api !== 'undefined' && api.createAsset) {
     const originalCreate = api.createAsset.bind(api)
     api.createAsset = async (data) => {
-      const file = document.querySelector('#upload-file')?.files?.[0]
+      const file = window.__bcUploadFile || document.querySelector('#upload-file')?.files?.[0]
+      window.__bcUploadFile = null
       const result = await originalCreate(data)
       if (file && result?.id && !MultiUpload.running && Thumbs.kind(file.type, file.name)) {
         Thumbs.createFor(result.id, file, file.type, file.name)

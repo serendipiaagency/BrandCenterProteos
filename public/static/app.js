@@ -1431,6 +1431,29 @@ const handleFileUpload = async (e) => {
     return
   }
   
+  // Read the form BEFORE showLoading(): it re-renders the page and the
+  // modal, which would reset every field to its default.
+  // Get form values
+  // Get selected brands (checkboxes)
+  const brandIds = Array.from(document.querySelectorAll('input[name="upload_brand_checkbox"]:checked'))
+    .map(el => parseInt(el.value)).filter(id => id && !isNaN(id))
+
+  // Default to pbserum (ID: 2) if nothing selected
+  if (brandIds.length === 0) {
+    brandIds.push(2)
+  }
+  
+  const subBrandValue = $('#upload-subbrand') ? $('#upload-subbrand').value : null
+  const materialTypeValue = $('#upload-material-type').value
+  const regionValue = $('#upload-region').value
+  const countryValue = $('#upload-country').value
+  const regulatoryValue = $('#upload-regulatory').value
+  const languageValue = $('#upload-language').value
+  
+  const formTitle = $('#upload-title').value
+  const formDescription = $('#upload-description').value
+  window.__bcUploadFile = file // for the automatic thumbnail (admin-tools.js)
+
   try {
     showLoading()
     
@@ -1474,29 +1497,12 @@ const handleFileUpload = async (e) => {
       progressElement.remove()
     }
     
-    // Get form values
-    // Get selected brands (checkboxes)
-    const brandIds = Array.from(document.querySelectorAll('input[name="upload_brand_checkbox"]:checked'))
-      .map(el => parseInt(el.value)).filter(id => id && !isNaN(id))
-
-    // Default to pbserum (ID: 2) if nothing selected
-    if (brandIds.length === 0) {
-      brandIds.push(2)
-    }
-    
-    const subBrandValue = $('#upload-subbrand') ? $('#upload-subbrand').value : null
-    const materialTypeValue = $('#upload-material-type').value
-    const regionValue = $('#upload-region').value
-    const countryValue = $('#upload-country').value
-    const regulatoryValue = $('#upload-regulatory').value
-    const languageValue = $('#upload-language').value
-    
     // Create asset record with sanitized data
     const assetData = {
       filename: uploadResult.filename,
       original_filename: file.name,
-      title: $('#upload-title').value || file.name,
-      description: $('#upload-description').value || null,
+      title: formTitle || file.name,
+      description: formDescription || null,
       file_type: uploadResult.fileType,
       file_size: uploadResult.fileSize,
       file_url: uploadResult.fileUrl,
