@@ -6,6 +6,157 @@ esto está en https://brandcenter.pbserum.com hasta que se apruebe el paso a pro
 
 ---
 
+## 4 de diciembre de 2026 — Usuarios, países, roles y materiales privados
+
+Lo que faltaba de la propuesta al cliente. Como no van a enviarnos datos, todo se ha
+deducido de la propia base de datos y queda editable desde el panel.
+
+### 1. Gestión de usuarios y equipo comercial
+
+- **Usuarios con buscador y filtros** (Personas → Usuarios):
+  - filtros por país, región, rol, area manager, idioma, línea y estado;
+  - editor con nombre, email, rol, distribuidor, idioma, idiomas de los materiales,
+    líneas y países.
+- **Roles y permisos** (Personas → Roles y permisos):
+  - crear y editar roles marcando con casillas sus 10 permisos (ver todo el
+    catálogo, subir, borrar, gestionar líneas y países, ver/gestionar usuarios,
+    gestionar roles, métricas, emails, ver como usuario);
+  - alcance «toda la organización» o «solo sus países»;
+  - el rol Administrador siempre conserva todos los permisos, para que nadie pierda el
+    acceso por error.
+- **Rol Area manager:**
+  - sin subida ni administración;
+  - solo ve y gestiona los distribuidores de sus países, sus accesos y sus métricas;
+  - no puede asignar roles de equipo interno.
+- **«Ver como usuario»:**
+  - abre el catálogo exactamente como lo ve ese usuario, con un aviso amarillo;
+  - es de solo lectura (no se puede cambiar nada ni cuenta como actividad) y dura
+    como máximo una hora;
+  - el area manager solo puede usarlo con distribuidores de su zona.
+- **Enlaces de invitación:**
+  - al crear un usuario (o con el botón de enlace) se genera un enlace de un solo uso,
+    válido 7 días, para copiar, mandar por WhatsApp o por email;
+  - la persona crea su contraseña y entra directamente;
+  - en la base de datos solo se guarda una huella del enlace.
+
+### 2. Materiales por país
+
+- **Regiones y países:** 5 regiones con 119 países (Panel → Regiones y países).
+  - Se puede mover un país de región y añadir países.
+  - La asignación sigue cómo PBSerum etiqueta hoy a sus distribuidores. Por ejemplo,
+    «Asia» incluye la antigua URSS, Irán y parte del Golfo, como en la práctica.
+- **Al subir o editar un material**, el selector de países incluidos/excluidos
+  sustituye a la región.
+  - Marcar una región incluye todos sus países; se despliega para excluir los que no
+    apliquen (p. ej. «Europa sin Suiza»).
+  - «Seleccionar todo» sustituye a «GLOBAL».
+  - Está en la subida simple, en la subida múltiple y en la página de edición.
+- **La subida múltiple detecta el país por el nombre del archivo:** COFEPRIS o México
+  → solo México; BR o Brasil → solo Brasil; Vietnam; Ucrania; y regiones.
+- **Clasificación automática de los datos actuales** (`scripts/v2-classify.mjs`):
+  - Se ha pasado de regiones a países en los 185 usuarios y los 277 materiales.
+  - **Ningún distribuidor pierde acceso** a lo que veía; el script lo comprueba usuario
+    por usuario y se para si alguien pierde algo.
+  - Excepciones intencionadas, que quedan en el Excel para revisar:
+    - Los folletos «BR» y las formaciones «Vietnam» pasan a verse solo en esos países.
+      Antes los veía cualquier distribuidor de su región.
+    - Los materiales COFEPRIS pasan a verse solo en México.
+    - Un distribuidor de Rusia sin región asignada veía todo; ahora ve lo que aplica a
+      Rusia.
+- **Limpieza de líneas provisionales:**
+  - **MÉXICO COFEPRIS** → línea real del producto (Smartker, Plus, Specific, VELURIA…)
+    y solo México. Los 7 distribuidores mexicanos que no tenían esa línea pasan a ver
+    los materiales de México de sus productos.
+  - **Materiales Marketing LATAM** → línea real del producto y países de LATAM. Los
+    folletos de Plus 5+5 también se etiquetan como Plus (casi nadie tiene la línea
+    Plus 5+5).
+  - **VELURIA Global** → VELURIA. Eran el mismo producto subido dos veces con dos líneas
+    distintas: 54 distribuidores tenían solo una y 43 solo la otra. Ahora todos ven
+    las dos copias (conviene borrar los duplicados; el panel de calidad los marca como
+    títulos repetidos).
+  - **RESTOR** (duplicado vacío de RESTORE) desactivada. Las líneas antiguas se
+    desactivan, no se borran.
+- **Excel de clasificación para revisar:** Regiones y países → «Excel de
+  clasificación».
+  - Tres hojas: usuarios con sus países y líneas, materiales con países incluidos y
+    excluidos, y regiones y países.
+  - Columnas «Revisar» y «Comentarios» para el cliente.
+
+### 3. Materiales privados e idioma
+
+- **Materiales privados:** al subir o editar se elige «Privado» y los usuarios
+  concretos que pueden verlo (p. ej. para un congreso).
+  - Nadie más lo ve, ni el material ni su archivo, salvo el equipo interno.
+  - En el catálogo llevan la marca «Privado».
+- **Idioma por usuario:**
+  - cada usuario tiene sus idiomas de materiales (asignados según su idioma; Brasil
+    también con portugués) y el catálogo los aplica por defecto;
+  - el usuario puede quitarlos con un clic.
+- **Materiales «sin idioma»:** 43 logos, imágenes y packshots se marcan así y se ven en
+  todos los idiomas.
+
+### 4. Métricas por area manager
+
+- **Métricas por zona:**
+  - el area manager entra directamente en ellas;
+  - el administrador puede elegir cualquier area manager o ver toda la organización.
+- **Qué incluyen:**
+  - distribuidores y cuántos tuvieron actividad;
+  - accesos, descargas y materiales vistos, con su gráfico diario;
+  - los más descargados y los más vistos;
+  - el desglose por país y la tabla de distribuidores con «Ver como».
+
+### 5. Logo de PBSerum y otros
+
+- Logo oficial de PBSerum (SVG de pbserum.com) en el catálogo, el login, el panel y la
+  página de invitación.
+- **Menús del panel según permisos.** El area manager solo ve «Mis distribuidores» y
+  «Métricas de mi zona».
+- **Fallo corregido en la subida simple:**
+  - al pulsar «Subir», el panel redibujaba el formulario antes de leerlo, así que se
+    perdían el título, la descripción, las líneas y la categoría;
+  - el material se guardaba con el nombre del archivo y la línea por defecto;
+  - probablemente también ocurre en producción.
+
+### Cómo se ha comprobado (en v2)
+
+| Prueba | Resultado |
+| --- | --- |
+| Area manager de prueba (México y Colombia) | ve solo sus 31 distribuidores; no puede subir, ver métricas globales, crear administradores ni ver como alguien de fuera de su zona |
+| «Ver como» un distribuidor | ve exactamente sus materiales; cualquier cambio se rechaza |
+| Material privado compartido con el distribuidor de prueba | lo ve él (también el archivo) y nadie más |
+| Enlace de invitación | funciona una vez; el segundo uso se rechaza |
+| Subida múltiple de «…Smartker_COFEPRIS_ES» | se guarda como Smartker, español, solo México |
+| Subida simple privada | conserva título y audiencia, y genera la miniatura |
+
+Los materiales de prueba se borraron después.
+
+### Pendiente
+
+- **Asignar los area managers reales:** en Usuarios, rol «Area manager» y sus países.
+  Por sus regiones, candidatos posibles: Marina Tellería y Gonzalo Guglielmini (Europa)
+  y Javier Rodríguez (LATAM), además de Anna Fokina, Hani Hajar y Sevinj Rustamzada.
+- **Revisar con el cliente el Excel de clasificación** y los duplicados de VELURIA.
+- **Paso a producción** (además de lo de la seguridad):
+  - aplicar las migraciones 0011 y 0012 y el script de clasificación;
+  - `users.role` de producción no se toca: el rol completo va en la tabla nueva
+    `user_roles`.
+
+### Notas técnicas
+
+- Tablas nuevas, en `migrations/0011_v2_countries_roles.sql` y `0012_v2_user_roles.sql`:
+  `regions`, `countries`, `user_countries`, `asset_countries`, `asset_audience`,
+  `roles`, `user_roles`, `invitations`.
+  - Columnas nuevas: `assets.visibility` y `user_state.material_languages`.
+- El campo clásico `region` de los materiales se sigue rellenando a partir de los
+  países, para que el código de producción y las exportaciones sigan funcionando.
+- `scripts/sync-prod-to-v2.mjs` aplica estas migraciones y ejecuta la clasificación
+  después de cada resincronización.
+- Usuarios de prueba en v2: `am.demo@brandcenter-v2.test` (area manager) y
+  `distribuidor.demo@brandcenter-v2.test`.
+
+---
+
 ## 2 de diciembre de 2026 — Las 5 mejoras
 
 ### 1. Seguridad básica (Fase 0)
