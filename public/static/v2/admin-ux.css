@@ -200,3 +200,22 @@ td .ux-badge { vertical-align: middle; }
 }
 .ux-action-search { display: contents; }
 @media (max-width: 900px) { .ux-action-search { display: none; } }
+
+/* ---------- Toasts ---------- */
+.ux-toasts { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 1200; display: flex; flex-direction: column; align-items: center; gap: .5rem; pointer-events: none; width: max-content; max-width: calc(100vw - 32px); }
+.ux-toast { display: flex; align-items: center; gap: .6rem; padding: .75rem 1.1rem; border-radius: 999px; background: #111823; color: #fff; font-size: .9rem; font-weight: 500; box-shadow: 0 12px 30px rgba(0, 0, 0, .25); animation: ux-toast-in .2s ease; transition: opacity .3s, transform .3s; }
+.ux-toast--ok i { color: #4ade80; }
+.ux-toast--error { background: #7a1610; }
+.ux-toast--error i { color: #fecaca; }
+.ux-toast.is-leaving { opacity: 0; transform: translateY(6px); }
+@keyframes ux-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* ---------- Mobile fixes ---------- */
+@media (max-width: 900px) {
+  .ad-sidebar, .app-main .ad-sidebar { z-index: 1001; }
+  body.ux-nav-open .ux-nav-scrim { z-index: 1000; }
+  .ux-head-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+  .ux-head-actions > * { width: 100%; padding-left: .5rem; padding-right: .5rem; font-size: .85rem; }
+  .ux-head-actions .btn-primary { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) { .ux-toast { animation: none; transition: none; } }

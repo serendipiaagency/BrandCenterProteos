@@ -96,6 +96,7 @@
     },
     render() {
       if (!this.data) this.load()
+      geoReady()
       const d = this.data || {}
       const first = String(state.currentUser?.name || '').split(' ')[0]
       const assets = state.assets || []

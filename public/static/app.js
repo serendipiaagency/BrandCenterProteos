@@ -96,26 +96,25 @@ const hideLoading = () => {
   render()
 }
 
+// Toast at the bottom centre (same style as the catalogue), announced to
+// screen readers. Errors stay a little longer.
 const showNotification = (message, type = 'success') => {
-  const notification = document.createElement('div')
-  notification.style.cssText = `
-    position: fixed;
-    top: 20px;
-    right: 20px;
-    padding: 1rem 1.5rem;
-    background: ${type === 'success' ? '#10b981' : '#ef4444'};
-    color: white;
-    border-radius: 8px;
-    box-shadow: 0 10px 40px rgba(0,0,0,0.2);
-    z-index: 1000;
-    font-weight: 500;
-  `
-  notification.textContent = message
-  document.body.appendChild(notification)
-  
-  setTimeout(() => {
-    notification.remove()
-  }, 3000)
+  let host = document.getElementById('ux-toasts')
+  if (!host) {
+    host = document.createElement('div')
+    host.id = 'ux-toasts'
+    host.className = 'ux-toasts'
+    host.setAttribute('role', 'status')
+    host.setAttribute('aria-live', 'polite')
+    document.body.appendChild(host)
+  }
+  const toast = document.createElement('div')
+  toast.className = `ux-toast ux-toast--${type === 'error' ? 'error' : 'ok'}`
+  toast.innerHTML = `<i class="fas ${type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'}" aria-hidden="true"></i><span></span>`
+  toast.querySelector('span').textContent = String(message).replace(/^[✅❌⚠️\s]+/u, '')
+  host.appendChild(toast)
+  setTimeout(() => toast.classList.add('is-leaving'), type === 'error' ? 5200 : 2800)
+  setTimeout(() => toast.remove(), type === 'error' ? 5600 : 3200)
 }
 
 const formatDate = (dateString) => {
