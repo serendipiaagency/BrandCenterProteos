@@ -476,6 +476,63 @@
     if (e.key === 'Escape' && document.body.classList.contains('ux-nav-open')) Nav.toggle(false)
   })
 
+
+  // ============================================================
+  // Guía de uso (updated to how the panel works now)
+  // ============================================================
+  const GUIDE = [
+    ['fa-upload', 'Subir materiales', 'assets.manage', [
+      '<strong>Uno a uno:</strong> Biblioteca → «Subir material». Rellena título, líneas y categoría, y elige dónde se verá en «Países y visibilidad». La miniatura se genera sola (imágenes, PDF y vídeo).',
+      '<strong>Varios a la vez:</strong> «Subida múltiple» y arrastra los archivos. Título, línea, categoría, idioma y país se rellenan a partir del nombre (por ejemplo, «…_Smartker_COFEPRIS_ES.pdf» → Smartker, español, solo México). Revisa lo marcado como «auto» antes de subir.',
+      '<strong>Editar:</strong> haz clic en la tarjeta. Desde ahí cambias datos, países, miniatura, archivo y estado (publicado o borrador).',
+    ]],
+    ['fa-earth-europe', 'Países y materiales privados', 'assets.manage', [
+      'Marca una región para incluir todos sus países y despliégala para excluir los que no apliquen (por ejemplo, Europa sin Suiza). «Seleccionar todo» equivale a lo que antes era GLOBAL.',
+      'Un distribuidor ve un material si tiene acceso a <strong>alguna de sus líneas</strong> y a <strong>alguno de sus países</strong>.',
+      '<strong>Privado:</strong> elige «Privado» y añade los usuarios concretos (por ejemplo, para un congreso). Solo ellos y el equipo interno lo verán.',
+    ]],
+    ['fa-users', 'Usuarios e invitaciones', 'users.view', [
+      'En Usuarios puedes buscar y filtrar por país, región, rol, area manager, idioma, línea y estado.',
+      'Al crear un usuario se genera un <strong>enlace de invitación</strong> (un solo uso, 7 días). Cópialo o envíalo por WhatsApp o email: la persona crea su contraseña y entra sin depender de que llegue un correo.',
+      'Las contraseñas están cifradas y no se pueden ver. Si alguien la olvida, crea un enlace nuevo con el botón de enlace.',
+      '<strong>Ver como:</strong> el botón del ojo abre el catálogo exactamente como lo ve ese usuario, en solo lectura.',
+    ]],
+    ['fa-user-shield', 'Roles y area managers', 'roles.manage', [
+      'En Roles y permisos marcas qué puede hacer cada rol. «Solo sus países» limita usuarios y métricas a los países asignados a esa persona.',
+      'Para un <strong>area manager</strong>: en Usuarios, rol «Area manager» y sus países. Verá solo sus distribuidores, sus accesos y sus métricas, sin poder subir ni administrar.',
+    ]],
+    ['fa-clipboard-check', 'Calidad, kits y novedades', 'assets.manage', [
+      '<strong>Calidad del catálogo</strong> lista lo que conviene corregir (sin miniatura, sin categoría, títulos repetidos…) con su botón para editar.',
+      '<strong>Kits:</strong> selecciones listas para compartir con un enlace. Se crean en Kits o en el catálogo, seleccionando materiales y «Guardar como kit».',
+      '<strong>Resumen por email:</strong> vista previa de las novedades que recibiría cada distribuidor. El envío está desactivado hasta que se apruebe.',
+    ]],
+    ['fa-chart-line', 'Métricas', 'analytics.view', [
+      '<strong>Métricas por zona:</strong> accesos, descargas y materiales más vistos de los distribuidores de un area manager o de toda la organización.',
+      '<strong>Actividad e Informes:</strong> el detalle por material, usuario, región y país, con exportación a Excel.',
+    ]],
+    ['fa-keyboard', 'Atajos', null, [
+      '<kbd>' + MOD + ' K</kbd> abre la búsqueda rápida: páginas, materiales y usuarios.',
+      'Si algo no se actualiza, recarga la página forzando: <kbd>Ctrl</kbd>+<kbd>F5</kbd> en Windows o <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> en Mac.',
+    ]],
+  ]
+  const Guide = {
+    render() {
+      const sections = GUIDE.filter(([, , , p]) => !p || has(p))
+      return `
+        <div class="ux-guide">
+          <header class="ux-page-head"><div>
+            <h1 class="page-title">Guía de uso</h1>
+            <p class="page-subtitle">Cómo hacer cada cosa en el panel. Pulsa una sección para abrirla.</p>
+          </div></header>
+          ${sections.map(([icon, title, , items], i) => `
+            <details class="ux-guide__item" ${i === 0 ? 'open' : ''}>
+              <summary><i class="fas ${icon}" aria-hidden="true"></i><span>${title}</span><i class="fas fa-chevron-down ux-guide__chev" aria-hidden="true"></i></summary>
+              <ul>${items.map((t) => `<li>${t}</li>`).join('')}</ul>
+            </details>`).join('')}
+        </div>`
+    },
+  }
+
   // ============================================================
   // Wiring
   // ============================================================
@@ -491,6 +548,7 @@
     renderPage(page) {
       if (page === 'dashboard') return Home.render()
       if (page === 'assets') return Lib.render()
+      if (page === 'instructions') return Guide.render()
       return baseRender(page)
     },
     onNavigate(page) {

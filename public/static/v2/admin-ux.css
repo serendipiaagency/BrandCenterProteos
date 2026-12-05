@@ -219,3 +219,15 @@ td .ux-badge { vertical-align: middle; }
   .ux-head-actions .btn-primary { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) { .ux-toast { animation: none; transition: none; } }
+
+/* ---------- Guía de uso ---------- */
+.ux-guide { max-width: 860px; display: flex; flex-direction: column; gap: .75rem; }
+.ux-guide__item { background: #fff; border: 1px solid var(--color-border, #e3e8ef); border-radius: 14px; overflow: hidden; }
+.ux-guide__item summary { display: flex; align-items: center; gap: .75rem; padding: 1rem 1.25rem; cursor: pointer; font-weight: 650; list-style: none; }
+.ux-guide__item summary::-webkit-details-marker { display: none; }
+.ux-guide__item summary > i:first-child { width: 22px; text-align: center; color: var(--accent-600, #005ed0); }
+.ux-guide__item summary span { flex: 1; }
+.ux-guide__chev { color: var(--gray-400, #a0a9b6); transition: transform .2s; }
+.ux-guide__item[open] .ux-guide__chev { transform: rotate(180deg); }
+.ux-guide__item summary:focus-visible { outline: 2px solid var(--color-focus-ring, #0071f2); outline-offset: -2px; }
+.ux-guide__item ul { margin: 0; padding: 0 1.25rem 1.1rem 3.35rem; display: flex; flex-direction: column; gap: .55rem; line-height: 1.55; color: var(--gray-700, #3d4653); }

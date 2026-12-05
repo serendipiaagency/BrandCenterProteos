@@ -3858,18 +3858,18 @@ app.get('/admin', (c) => {
         <link href="/static/v2/tokens.css?v=3" rel="stylesheet" />
         <link href="/static/v2/admin-theme.css?v=3" rel="stylesheet" />
         <link href="/static/v2/admin-tools.css?v=4" rel="stylesheet" />
-        <link href="/static/v2/admin-ux.css?v=3" rel="stylesheet" />
+        <link href="/static/v2/admin-ux.css?v=4" rel="stylesheet" />
         <script src="https://cdn.tailwindcss.com"></script>
         <script src="https://cdn.jsdelivr.net/npm/axios@1.6.0/dist/axios.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
       </head>
       <body>
         <div id="app"></div>
-        <script src="/static/app.js?v=36"></script>
+        <script src="/static/app.js?v=37"></script>
         <script src="/static/v2/country-picker.js?v=1"></script>
         <script src="/static/v2/admin-tools.js?v=6"></script>
         <script src="/static/v2/admin-people.js?v=2"></script>
-        <script src="/static/v2/admin-ux.js?v=3"></script>
+        <script src="/static/v2/admin-ux.js?v=4"></script>
       </body>
     </html>
   )
@@ -3911,12 +3911,12 @@ app.get('/admin/edit-asset/:id', async (c) => {
     
     // Get all brands
     const { results: brands } = await c.env.DB.prepare(`
-      SELECT id, display_name FROM brands ORDER BY display_name
+      SELECT id, display_name, active FROM brands ORDER BY display_name
     `).all()
     
     // Get material types
     const { results: materialTypes } = await c.env.DB.prepare(`
-      SELECT id, display_name_en FROM material_types ORDER BY display_name_en
+      SELECT id, display_name_en, display_name_es FROM material_types ORDER BY sort_order, display_name_en
     `).all()
     
     // Get asset's brand associations

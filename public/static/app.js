@@ -4804,7 +4804,7 @@ const render = () => {
       pageContent = window.BCAdmin?.lib ? BCAdmin.renderPage('assets') : renderAssetsPage()
       break
     case 'instructions':
-      pageContent = renderInstructionsPage()
+      pageContent = window.BCAdmin?.lib ? BCAdmin.renderPage('instructions') : renderInstructionsPage()
       break
     case 'users':
       // v2: users with filters, countries and invitation links (admin-people.js)
