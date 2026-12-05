@@ -198,3 +198,5 @@ td .ux-badge { vertical-align: middle; }
 @media (prefers-reduced-motion: reduce) {
   .ux-card, .ux-action, .ad-sidebar { transition: none !important; }
 }
+.ux-action-search { display: contents; }
+@media (max-width: 900px) { .ux-action-search { display: none; } }

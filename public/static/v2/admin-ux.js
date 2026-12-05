@@ -52,6 +52,7 @@
     if (/word|document/.test(t) || ['doc', 'docx'].includes(ext)) return ['doc', 'Documento', ext]
     return ['other', 'Otro', ext || '—']
   }
+  const MOD = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘' : 'Ctrl'
   const KIND_ICON = { image: 'fa-image', video: 'fa-film', pdf: 'fa-file-pdf', zip: 'fa-file-zipper', slides: 'fa-file-powerpoint', doc: 'fa-file-word', other: 'fa-file' }
 
   let geo = null
@@ -68,7 +69,11 @@
     if (codes.length >= all) return 'Todos los países'
     if (codes.length <= 2) return codes.map((c) => geo.flatMap((r) => r.countries).find((x) => x.code === c)?.name_es || c).join(', ')
     const full = geo.filter((r) => r.countries.every((c) => codes.includes(c.code)))
-    if (full.length && full.reduce((n, r) => n + r.countries.length, 0) === codes.length) return full.map((r) => r.name_es).join(', ')
+    if (full.length && full.reduce((n, r) => n + r.countries.length, 0) === codes.length) {
+      if (full.length === geo.length - 1) return `Todos menos ${geo.find((r) => !full.includes(r)).name_es}`
+      if (full.length > 2) return `${full.length} regiones`
+      return full.map((r) => r.name_es).join(', ')
+    }
     return `${codes.length} países`
   }
 
@@ -129,7 +134,7 @@
               ${has('assets.manage') ? action('fa-layer-group', 'Subida múltiple', 'navigateTo(\'assets\'); BCAdmin.multi.open()') : ''}
               ${has('users.manage') ? action('fa-user-plus', 'Nuevo usuario', 'navigateTo(\'users\'); setTimeout(() => BCAdmin.people.edit(), 400)') : ''}
               ${has('assets.manage') ? action('fa-box-open', 'Crear kit', 'navigateTo(\'kits\'); setTimeout(() => BCAdmin.kits.edit(), 400)') : ''}
-              ${action('fa-magnifying-glass', 'Buscar <kbd>⌘K</kbd>', 'BCAdmin.palette.open()')}
+              <span class="ux-action-search">${action('fa-magnifying-glass', `Buscar <kbd>${MOD} K</kbd>`, 'BCAdmin.palette.open()')}</span>
             </div>` : ''}
 
           <div class="ux-kpis">
@@ -347,7 +352,7 @@
             ${this.select('category', 'Categoría', [['', 'Todas las categorías'], ...(state.materialTypes || []).map((m) => [m.id, m.display_name])])}
             ${this.select('kind', 'Tipo', kinds)}
             ${this.select('status', 'Estado', [['', 'Publicados y borradores'], ['published', 'Publicados'], ['draft', 'Borradores']])}
-            ${this.select('visibility', 'Visibilidad', [['', 'Todos'], ['public', 'Por países'], ['private', 'Privados']])}
+            ${this.select('visibility', 'Visibilidad', [['', 'Todas las visibilidades'], ['public', 'Por países'], ['private', 'Privados']])}
             ${this.select('sort', 'Orden', [['recent', 'Más recientes'], ['oldest', 'Más antiguos'], ['az', 'Nombre (A–Z)'], ['size', 'Más pesados']])}
             <div class="ux-seg" role="group" aria-label="Vista">
               <button type="button" aria-pressed="${this.view !== 'list'}" onclick="BCAdmin.lib.setView('grid')" title="Cuadrícula" aria-label="Cuadrícula"><i class="fas fa-grip"></i></button>
