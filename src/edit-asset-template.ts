@@ -1,372 +1,159 @@
 export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: any[], selectedBrandIds: number[], regions: string[], allLabels: any[] = [], selectedLabelIds: number[] = []) {
-  const brandsOptions = brands.map(brand => `
-    <option value="${brand.id}" ${selectedBrandIds.includes(brand.id) ? 'selected' : ''}>
-      ${brand.display_name}
-    </option>
-  `).join('')
-  
-  const materialTypesOptions = materialTypes.map(type => `
-    <option value="${type.id}" ${asset.material_type_id == type.id ? 'selected' : ''}>
-      ${type.display_name_en}
-    </option>
-  `).join('')
-  
+  // Escapes text placed in HTML (titles and descriptions come from users).
+  const h = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[ch])
+  const sizeText = asset.file_size ? (asset.file_size < 1024 * 1024 ? (asset.file_size / 1024).toFixed(1) + ' KB' : (asset.file_size / (1024 * 1024)).toFixed(1) + ' MB') : 'Tamaño desconocido'
+  const created = asset.created_at ? new Date(String(asset.created_at).replace(' ', 'T') + 'Z').toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }) : '—'
+  const visibleBrands = brands.filter((b: any) => b.active !== 0 || selectedBrandIds.includes(b.id))
+  const isDraft = asset.status === 'draft'
+  const LANGS: [string, string][] = [['ESP', 'Español'], ['ENG', 'Inglés'], ['POR', 'Portugués'], ['FRA', 'Francés'], ['DEU', 'Alemán'], ['ITA', 'Italiano'], ['MUL', 'Sin idioma (vale para todos)']]
+
   return `
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>Edit Asset - ${asset.title}</title>
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <title>Editar · ${h(asset.title)} · Brand Center</title>
+  <link rel="icon" href="/static/v2/brand/pbserum-favicon-32.png" sizes="32x32" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/axios@1.6.0/dist/axios.min.js"></script>
+  <link href="/static/v2/tokens.css?v=3" rel="stylesheet" />
+  <link href="/static/v2/admin-tools.css?v=4" rel="stylesheet" />
+  <link href="/static/v2/edit-asset.css?v=1" rel="stylesheet" />
+  <script src="/static/v2/country-picker.js?v=1"></script>
 </head>
-<body class="bg-gray-50">
-  <div class="min-h-screen p-8">
-    <div class="max-w-4xl mx-auto">
-      <div class="mb-6 flex items-center justify-between">
-        <div>
-          <h1 class="text-3xl font-bold text-gray-900">Edit Asset</h1>
-          <p class="text-gray-600 mt-1">Asset ID: ${asset.id}</p>
-        </div>
-        <a href="/admin" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition">
-          <i class="fas fa-arrow-left mr-2"></i>
-          Back to Admin
-        </a>
+<body class="ea-body">
+  <header class="ea-header">
+    <a href="/admin" class="ea-brand"><img src="/static/v2/brand/pbserum-logo.svg" alt="PBSerum" width="118" height="21" /><span>Brand Center</span></a>
+    <nav class="ea-crumbs" aria-label="Ruta"><a href="/admin">Biblioteca</a><i class="fas fa-chevron-right" aria-hidden="true"></i><span>Editar material</span></nav>
+    <a href="/admin" class="ea-back"><i class="fas fa-arrow-left" aria-hidden="true"></i> Volver</a>
+  </header>
+
+  <form id="edit-form" class="ea-layout" novalidate>
+    <div class="ea-main">
+      <div class="ea-title-row">
+        <h1 class="ea-h1">${h(asset.title || asset.original_filename)}</h1>
+        <span class="ea-chip ${isDraft ? 'is-draft' : 'is-live'}" id="ea-status-chip">${isDraft ? 'Borrador' : 'Publicado'}</span>
       </div>
-      
-      <form id="edit-form" class="bg-white rounded-lg shadow-md p-8">
-        <!-- File Replacement Section -->
-        <div class="mb-6 p-6 bg-gradient-to-r from-orange-50 to-amber-50 border-2 border-orange-200 rounded-lg">
-          <div class="flex items-center mb-4">
-            <i class="fas fa-file-archive text-orange-600 text-2xl mr-3"></i>
-            <div>
-              <h3 class="text-lg font-semibold text-gray-900">Archivo Principal</h3>
-              <p class="text-sm text-gray-600">Reemplaza el archivo vinculado a este asset</p>
-            </div>
-          </div>
+      <p class="ea-sub">ID ${asset.id} · subido el ${created}</p>
 
-          <!-- Current file info -->
-          <div class="mb-4 p-4 bg-white rounded-lg border border-gray-300">
-            <div class="flex items-center gap-3">
-              <i class="fas fa-file text-gray-400 text-2xl"></i>
-              <div class="flex-1 min-w-0">
-                <p class="text-sm font-medium text-gray-900 truncate">${asset.original_filename}</p>
-                <p class="text-xs text-gray-500">${asset.file_size ? (asset.file_size < 1024*1024 ? (asset.file_size/1024).toFixed(1)+' KB' : (asset.file_size/(1024*1024)).toFixed(1)+' MB') : 'Tamaño desconocido'}${asset.file_type ? ' · ' + String(asset.file_type).toUpperCase() : ''}</p>
-              </div>
-              <a href="${asset.file_url}" target="_blank" class="flex-shrink-0 px-3 py-1 text-xs bg-gray-100 text-gray-700 rounded hover:bg-gray-200 transition">
-                <i class="fas fa-download mr-1"></i>Ver archivo
-              </a>
-            </div>
-          </div>
+      <section class="ea-card">
+        <h2 class="ea-card__title">Información</h2>
+        <label class="ea-field"><span>Título</span>
+          <input type="text" id="title" name="title" value="${h(asset.title)}" required class="ea-input" />
+        </label>
+        <label class="ea-field"><span>Descripción <small>Ayuda a encontrarlo en el buscador</small></span>
+          <textarea id="description" name="description" rows="4" class="ea-input">${h(asset.description)}</textarea>
+        </label>
+      </section>
 
-          <!-- New file info (shown after upload) -->
-          <div id="new-file-info" class="hidden mb-4 p-4 bg-green-50 rounded-lg border border-green-300">
-            <div class="flex items-center gap-3">
-              <i class="fas fa-check-circle text-green-500 text-2xl"></i>
-              <div class="flex-1 min-w-0">
-                <p id="new-file-name" class="text-sm font-medium text-green-900 truncate"></p>
-                <p id="new-file-meta" class="text-xs text-green-700"></p>
-              </div>
-            </div>
-            <p class="text-xs text-green-700 mt-2"><i class="fas fa-info-circle mr-1"></i>El archivo se actualizará al hacer clic en <strong>Save Changes</strong>.</p>
-          </div>
-
-          <!-- Upload progress -->
-          <div id="file-upload-progress" class="hidden mb-4">
-            <div class="flex items-center gap-3 mb-2">
-              <i class="fas fa-spinner fa-spin text-orange-500"></i>
-              <span id="file-upload-status" class="text-sm text-gray-700">Subiendo archivo...</span>
-            </div>
-            <div class="w-full bg-gray-200 rounded-full h-2">
-              <div id="file-upload-bar" class="bg-orange-500 h-2 rounded-full transition-all duration-300" style="width:0%"></div>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-4">
-            <input type="file" id="replace-file-input" class="hidden" />
-            <button
-              type="button"
-              onclick="document.getElementById('replace-file-input').click()"
-              class="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition"
-            >
-              <i class="fas fa-exchange-alt mr-2"></i>
-              Reemplazar archivo
-            </button>
-            <p class="text-xs text-gray-500">El archivo actual se eliminará al guardar el nuevo.</p>
-          </div>
-        </div>
-        
-        <div class="mb-6">
-          <label class="block text-sm font-medium text-gray-700 mb-2">
-            Title *
-          </label>
-          <input 
-            type="text" 
-            id="title"
-            name="title"
-            value="${asset.title || ''}"
-            required
-            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-          />
-        </div>
-        
-        <div class="mb-6">
-          <label class="block text-sm font-medium text-gray-700 mb-2">
-            Description
-          </label>
-          <textarea 
-            id="description"
-            name="description"
-            rows="4"
-            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-          >${asset.description || ''}</textarea>
-        </div>
-        
-        <!-- Thumbnail Upload Section -->
-        <div class="mb-6 p-6 bg-gradient-to-r from-blue-50 to-indigo-50 border-2 border-blue-200 rounded-lg">
-          <div class="flex items-center mb-4">
-            <i class="fas fa-image text-blue-600 text-2xl mr-3"></i>
-            <div>
-              <h3 class="text-lg font-semibold text-gray-900">Imagen Destacada (opcional)</h3>
-              <p class="text-sm text-gray-600">Sube una imagen de preview para el catálogo público</p>
-            </div>
-          </div>
-          
-          ${asset.thumbnail_url ? `
-          <div class="mb-4 p-4 bg-white rounded-lg border border-gray-300">
-            <div class="flex items-center justify-between mb-2">
-              <p class="text-sm font-medium text-gray-700">Vista previa actual:</p>
-              <button 
-                type="button"
-                onclick="deleteThumbnail()"
-                class="px-3 py-1 bg-red-600 text-white text-sm rounded-lg hover:bg-red-700 transition"
-              >
-                <i class="fas fa-trash mr-1"></i>
-                Eliminar
-              </button>
-            </div>
-            <img src="${asset.thumbnail_url}" alt="Current thumbnail" class="w-48 h-36 object-cover rounded-lg border border-gray-300" />
-          </div>
-          ` : ''}
-          
-          <div class="flex items-start gap-4">
-            <input 
-              type="file" 
-              id="thumbnail"
-              accept="image/jpeg,image/png,image/webp"
-              class="hidden"
-            />
-            <button 
-              type="button"
-              onclick="document.getElementById('thumbnail').click()"
-              class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
-            >
-              <i class="fas fa-cloud-upload-alt mr-2"></i>
-              ${asset.thumbnail_url ? 'Cambiar Imagen' : 'Subir Imagen'}
-            </button>
-            <div class="flex-1">
-              <p class="text-xs text-gray-600 mb-1">
-                <strong>Recomendado:</strong> 400x300px (ratio 4:3)
-              </p>
-              <p class="text-xs text-gray-600">
-                <strong>Formatos:</strong> JPG, PNG, WebP | <strong>Tamaño máximo:</strong> 500 KB
-              </p>
-            </div>
-          </div>
-          
-          <div id="thumbnail-preview" class="mt-4 hidden">
-            <p class="text-sm font-medium text-gray-700 mb-2">Nueva imagen:</p>
-            <img id="thumbnail-image" class="w-48 h-36 object-cover rounded-lg border border-gray-300" />
-          </div>
-        </div>
-        
-        <div class="grid grid-cols-2 gap-6 mb-6">
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-2">
-              Líneas de producto
-            </label>
-            <div class="border border-gray-300 rounded-lg p-3 max-h-48 overflow-y-auto bg-white">
-              ${brands.map(brand => `
-                <label class="flex items-center gap-2 py-1 px-1 rounded hover:bg-gray-50 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    name="brand_checkbox"
-                    value="${brand.id}"
-                    ${selectedBrandIds.includes(brand.id) ? 'checked' : ''}
-                    class="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                  />
-                  <span class="text-sm text-gray-700">${brand.display_name}</span>
-                </label>
-              `).join('')}
-            </div>
-          </div>
-          
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-2">
-              Material Type
-            </label>
-            <select 
-              id="material_type"
-              name="material_type"
-              class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="">No type</option>
-              ${materialTypesOptions}
+      <section class="ea-card">
+        <h2 class="ea-card__title">Clasificación</h2>
+        <div class="ea-grid-2">
+          <label class="ea-field"><span>Categoría</span>
+            <select id="material_type" name="material_type" class="ea-input">
+              <option value="">Sin categoría</option>
+              ${materialTypes.map((t: any) => `<option value="${t.id}" ${asset.material_type_id == t.id ? 'selected' : ''}>${h(t.display_name_es || t.display_name_en)}</option>`).join('')}
             </select>
-          </div>
-        </div>
-        
-        <div class="grid grid-cols-2 gap-6 mb-6">
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-2">
-              Regions (Ctrl/Cmd + Click for multiple)
-            </label>
-            <select 
-              id="regions"
-              name="regions"
-              multiple
-              size="6"
-              class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="GLOBAL" ${regions.includes('GLOBAL') ? 'selected' : ''}>GLOBAL</option>
-              <option value="USA" ${regions.includes('USA') ? 'selected' : ''}>USA</option>
-              <option value="LATAM" ${regions.includes('LATAM') ? 'selected' : ''}>LATAM</option>
-              <option value="EUROPA" ${regions.includes('EUROPA') ? 'selected' : ''}>EUROPA</option>
-              <option value="MENA" ${regions.includes('MENA') ? 'selected' : ''}>MENA</option>
-              <option value="ASIA" ${regions.includes('ASIA') ? 'selected' : ''}>ASIA</option>
-            </select>
-          </div>
-          
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-2">
-              Country (Optional)
-            </label>
-            <input 
-              type="text" 
-              id="country"
-              name="country"
-              value="${asset.country || ''}"
-              class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-        </div>
-        
-        <div class="grid grid-cols-2 gap-6 mb-6">
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-2">
-              Regulatory
-            </label>
-            <select
-              id="regulatory"
-              name="regulatory"
-              class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="GLOBAL" ${asset.regulatory === 'GLOBAL' ? 'selected' : ''}>GLOBAL</option>
-              <option value="EU" ${asset.regulatory === 'EU' ? 'selected' : ''}>EU</option>
-              <option value="FDA" ${asset.regulatory === 'FDA' ? 'selected' : ''}>FDA</option>
-              <option value="COFEPRIS" ${asset.regulatory === 'COFEPRIS' ? 'selected' : ''}>COFEPRIS</option>
-            </select>
-          </div>
-
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-2">
-              Language
-            </label>
-            <select
-              id="language"
-              name="language"
-              class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="ENG" ${asset.language === 'ENG' ? 'selected' : ''}>English</option>
-              <option value="ESP" ${asset.language === 'ESP' ? 'selected' : ''}>Spanish</option>
-              <option value="FRA" ${asset.language === 'FRA' ? 'selected' : ''}>French</option>
-              <option value="DEU" ${asset.language === 'DEU' ? 'selected' : ''}>German</option>
-              <option value="ITA" ${asset.language === 'ITA' ? 'selected' : ''}>Italian</option>
-              <option value="POR" ${asset.language === 'POR' ? 'selected' : ''}>Portuguese</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- Labels -->
-        <div class="mb-6">
-          <label class="block text-sm font-semibold text-gray-800 mb-3">
-            <i class="fas fa-tag text-blue-500 mr-2"></i>
-            Etiquetas
           </label>
-          ${allLabels.length === 0 ? `
-          <p class="text-sm text-gray-500 italic">No hay etiquetas creadas. Ve al gestor de etiquetas para crearlas.</p>
-          ` : `
-          <div class="flex flex-wrap gap-2">
-            ${allLabels.map(label => `
-            <label class="cursor-pointer select-none">
-              <input type="checkbox" name="label_ids" value="${label.id}" ${selectedLabelIds.includes(label.id) ? 'checked' : ''} class="sr-only peer" />
-              <span class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-sm font-semibold border-2 transition-all peer-checked:opacity-100 opacity-40 peer-checked:scale-105"
-                style="background-color: ${label.color}; color: ${label.text_color}; border-color: ${label.color};">
-                <i class="fas fa-tag text-xs"></i>
-                ${label.name}
-              </span>
-            </label>
-            `).join('')}
-          </div>
-          `}
-        </div>
-
-        <!-- Status -->
-        <div class="mb-8 p-4 border-2 rounded-lg ${asset.status === 'draft' ? 'border-amber-400 bg-amber-50' : 'border-green-300 bg-green-50'}">
-          <label class="block text-sm font-semibold text-gray-800 mb-2">
-            <i class="fas ${asset.status === 'draft' ? 'fa-eye-slash text-amber-500' : 'fa-eye text-green-600'} mr-2"></i>
-            Estado / Status
+          <label class="ea-field"><span>Idioma</span>
+            <select id="language" name="language" class="ea-input">
+              ${LANGS.map(([v, l]) => `<option value="${v}" ${asset.language === v ? 'selected' : ''}>${l}</option>`).join('')}
+            </select>
           </label>
-          <select
-            id="status"
-            name="status"
-            onchange="this.closest('.mb-8').className = 'mb-8 p-4 border-2 rounded-lg ' + (this.value === 'draft' ? 'border-amber-400 bg-amber-50' : 'border-green-300 bg-green-50')"
-            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-medium"
-          >
-            <option value="published" ${!asset.status || asset.status === 'published' ? 'selected' : ''}>Publicado — visible para todos los usuarios</option>
-            <option value="draft" ${asset.status === 'draft' ? 'selected' : ''}>Borrador — solo visible para Admin y Marketing</option>
-          </select>
+          <label class="ea-field"><span>Regulatorio</span>
+            <select id="regulatory" name="regulatory" class="ea-input">
+              ${['GLOBAL', 'EU', 'FDA', 'COFEPRIS'].map((v) => `<option value="${v}" ${asset.regulatory === v ? 'selected' : ''}>${v}</option>`).join('')}
+            </select>
+          </label>
         </div>
-        
-        <div class="bg-gray-50 p-4 rounded-lg mb-8">
-          <div class="grid grid-cols-3 gap-4 text-sm text-gray-600">
-            <div>
-              <span class="font-medium">File Type:</span> ${asset.file_type}
-            </div>
-            <div>
-              <span class="font-medium">File Size:</span> ${Math.round(asset.file_size / 1024)} KB
-            </div>
-            <div>
-              <span class="font-medium">Created:</span> ${new Date(asset.created_at).toLocaleDateString()}
-            </div>
+        <fieldset class="ea-field ea-fieldset">
+          <legend>Líneas de producto</legend>
+          <div class="ea-checks">
+            ${visibleBrands.map((brand: any) => `
+              <label class="ea-check"><input type="checkbox" name="brand_checkbox" value="${brand.id}" ${selectedBrandIds.includes(brand.id) ? 'checked' : ''} />
+                <span>${h(brand.display_name)}${brand.active === 0 ? ' <small>(desactivada)</small>' : ''}</span></label>`).join('')}
           </div>
-        </div>
-        
-        <div class="flex justify-end gap-4">
-          <a 
-            href="/admin" 
-            class="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition"
-          >
-            Cancel
-          </a>
-          <button 
-            type="submit"
-            class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
-          >
-            <i class="fas fa-save mr-2"></i>
-            Save Changes
-          </button>
-        </div>
-      </form>
-      
-      <div id="message" class="hidden mt-4 p-4 rounded-lg"></div>
+        </fieldset>
+        <fieldset class="ea-field ea-fieldset">
+          <legend>Etiquetas</legend>
+          ${allLabels.length === 0 ? '<p class="ea-muted">No hay etiquetas creadas. Puedes crearlas en Etiquetas.</p>' : `
+          <div class="ea-labels">
+            ${allLabels.map((label: any) => `
+              <label class="ea-label"><input type="checkbox" name="label_ids" value="${label.id}" ${selectedLabelIds.includes(label.id) ? 'checked' : ''} />
+                <span style="--c:${h(label.color)};--t:${h(label.text_color)}"><i class="fas fa-tag" aria-hidden="true"></i> ${h(label.name)}</span></label>`).join('')}
+          </div>`}
+        </fieldset>
+      </section>
+
+      <section class="ea-card">
+        <h2 class="ea-card__title">Países y visibilidad</h2>
+        <select id="regions" name="regions" multiple hidden></select>
+        <input type="hidden" id="country" name="country" value="" />
+        <div id="edit-targeting" class="bc-upload-targeting">Cargando…</div>
+      </section>
     </div>
-  </div>
-  
+
+    <aside class="ea-side">
+      <section class="ea-card">
+        <h2 class="ea-card__title">Vista previa</h2>
+        <div class="ea-preview">
+          ${asset.thumbnail_url ? `<img src="${h(asset.thumbnail_url)}" alt="Miniatura actual" />` : '<div class="ea-preview__empty"><i class="fas fa-image" aria-hidden="true"></i><span>Sin miniatura</span></div>'}
+        </div>
+        <div id="thumbnail-preview" class="hidden ea-newthumb">
+          <p class="ea-muted">Nueva imagen (se guarda al pulsar Guardar):</p>
+          <img id="thumbnail-image" alt="Nueva miniatura" />
+        </div>
+        <input type="file" id="thumbnail" accept="image/jpeg,image/png,image/webp" class="hidden" />
+        <div class="ea-row">
+          <button type="button" class="ea-btn" onclick="document.getElementById('thumbnail').click()"><i class="fas fa-image" aria-hidden="true"></i> ${asset.thumbnail_url ? 'Cambiar' : 'Subir imagen'}</button>
+          ${asset.thumbnail_url ? '<button type="button" class="ea-btn ea-btn--quiet" onclick="deleteThumbnail()"><i class="fas fa-trash" aria-hidden="true"></i> Quitar</button>' : ''}
+        </div>
+        <p class="ea-hint">JPG, PNG o WebP, máx. 500 KB. Ideal 4:3.</p>
+      </section>
+
+      <section class="ea-card">
+        <h2 class="ea-card__title">Archivo</h2>
+        <div class="ea-file">
+          <i class="fas fa-file" aria-hidden="true"></i>
+          <div><strong title="${h(asset.original_filename)}">${h(asset.original_filename)}</strong><small>${sizeText}${asset.file_type ? ' · ' + h(String(asset.file_type).split('/').pop()) : ''}</small></div>
+          <a href="${h(asset.file_url)}" target="_blank" rel="noopener" class="ea-iconbtn" title="Abrir el archivo" aria-label="Abrir el archivo"><i class="fas fa-arrow-up-right-from-square"></i></a>
+        </div>
+        <div id="new-file-info" class="hidden ea-newfile">
+          <i class="fas fa-circle-check" aria-hidden="true"></i>
+          <div><strong id="new-file-name"></strong><small id="new-file-meta"></small><small>Se cambia al pulsar Guardar.</small></div>
+        </div>
+        <div id="file-upload-progress" class="hidden ea-progress">
+          <span id="file-upload-status">Subiendo archivo…</span>
+          <div class="ea-progress__track"><div id="file-upload-bar" style="width:0%"></div></div>
+        </div>
+        <input type="file" id="replace-file-input" class="hidden" />
+        <button type="button" class="ea-btn" onclick="document.getElementById('replace-file-input').click()"><i class="fas fa-arrow-right-arrow-left" aria-hidden="true"></i> Reemplazar archivo</button>
+      </section>
+
+      <section class="ea-card ea-card--sticky">
+        <h2 class="ea-card__title">Estado</h2>
+        <label class="ea-field"><span class="ea-sr">Estado</span>
+          <select id="status" name="status" class="ea-input" onchange="var c=document.getElementById('ea-status-chip');c.textContent=this.value==='draft'?'Borrador':'Publicado';c.className='ea-chip '+(this.value==='draft'?'is-draft':'is-live')">
+            <option value="published" ${!isDraft ? 'selected' : ''}>Publicado: lo ven los distribuidores</option>
+            <option value="draft" ${isDraft ? 'selected' : ''}>Borrador: solo el equipo interno</option>
+          </select>
+        </label>
+        <button type="submit" class="ea-btn ea-btn--primary"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Guardar cambios</button>
+        <div class="ea-row">
+          <a href="/admin" class="ea-btn ea-btn--quiet">Cancelar</a>
+          <a href="/catalog-v2?asset=${asset.id}" target="_blank" rel="noopener" class="ea-btn ea-btn--quiet"><i class="fas fa-eye" aria-hidden="true"></i> Ver en el catálogo</a>
+        </div>
+        <div id="message" class="hidden ea-message"></div>
+      </section>
+    </aside>
+  </form>
+
   <script>
     // ── File replacement ──────────────────────────────────────────
     let pendingFileReplacement = null;
@@ -389,7 +176,7 @@ export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: 
       progressEl.classList.remove('hidden');
       newInfoEl.classList.add('hidden');
       barEl.style.width = '5%';
-      barEl.className = 'bg-orange-500 h-2 rounded-full transition-all duration-300';
+      barEl.className = '';
       statusEl.textContent = 'Subiendo archivo...';
 
       // Files above this size go through R2 multipart upload (chunked),
@@ -475,7 +262,7 @@ export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: 
         }
 
         barEl.style.width = '100%';
-        statusEl.textContent = '¡Archivo listo! Se guardará al hacer clic en Save Changes.';
+        statusEl.textContent = 'Archivo listo: se guarda al pulsar «Guardar cambios».';
 
         pendingFileReplacement = {
           filename: uploadResult.filename,
@@ -494,7 +281,7 @@ export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: 
 
       } catch (err) {
         console.error('❌ File upload error:', err);
-        barEl.className = 'bg-red-500 h-2 rounded-full';
+        barEl.className = 'is-error';
         barEl.style.width = '100%';
         statusEl.textContent = 'Error: ' + (err.response?.data?.error || err.message);
       }
@@ -545,6 +332,64 @@ export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: 
       }
     };
     
+    // ---- Países y visibilidad ----
+    const targeting = { countries: [], visibility: 'public', audience: [] };
+    let people = [];
+    const escT = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+    function paintAudience() {
+      const host = document.getElementById('edit-audience');
+      const chosen = people.filter((p) => targeting.audience.includes(p.id));
+      host.querySelector('[data-chosen]').innerHTML = chosen.map((p) => '<span class="bc-tag">' + escT(p.name) + ' <button type="button" data-rm="' + p.id + '" aria-label="Quitar">×</button></span>').join('') || '<span class="bc-small" style="color:#5b6675">Nadie todavía. El equipo interno siempre lo ve.</span>';
+    }
+    (async () => {
+      const host = document.getElementById('edit-targeting');
+      try {
+        const [t, p] = await Promise.all([
+          axios.get('/api/assets/${asset.id}/targeting'),
+          axios.get('/api/people').catch(() => ({ data: { people: [] } })),
+        ]);
+        Object.assign(targeting, { countries: t.data.countries, visibility: t.data.visibility, audience: t.data.audience.map((u) => u.id) });
+        people = p.data.people.filter((x) => x.active);
+      } catch (err) {
+        host.textContent = 'No se pudieron cargar los países de este material.';
+        return;
+      }
+      host.innerHTML = '<div class="bc-vis" role="radiogroup" aria-label="Visibilidad">'
+        + '<label><input type="radio" name="vis" value="public"' + (targeting.visibility !== 'private' ? ' checked' : '') + '> Por países</label>'
+        + '<label><input type="radio" name="vis" value="private"' + (targeting.visibility === 'private' ? ' checked' : '') + '> Privado (solo usuarios concretos)</label></div>'
+        + '<div id="edit-countries"' + (targeting.visibility === 'private' ? ' hidden' : '') + '></div>'
+        + '<div id="edit-audience"' + (targeting.visibility === 'private' ? '' : ' hidden') + '>'
+        + '<input type="search" class="w-full px-4 py-2 border border-gray-300 rounded-lg" placeholder="Busca usuarios por nombre, email o distribuidor…" data-search>'
+        + '<div class="bc-aud-results" data-results></div><div class="bc-tags" data-chosen></div></div>';
+      if (!targeting.countries.length) {
+        const regions = await BCGeo.load();
+        targeting.countries = regions.flatMap((r) => r.countries.map((c) => c.code));
+      }
+      BCCountryPicker.mount(document.getElementById('edit-countries'), { value: targeting.countries, onChange: (v) => (targeting.countries = v) });
+      paintAudience();
+      host.querySelectorAll('input[name="vis"]').forEach((r) => r.addEventListener('change', () => {
+        targeting.visibility = host.querySelector('input[name="vis"]:checked').value;
+        document.getElementById('edit-countries').hidden = targeting.visibility === 'private';
+        document.getElementById('edit-audience').hidden = targeting.visibility !== 'private';
+      }));
+      const aud = document.getElementById('edit-audience');
+      aud.addEventListener('input', (ev) => {
+        if (!ev.target.matches('[data-search]')) return;
+        const q = ev.target.value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+        aud.querySelector('[data-results]').innerHTML = q.length < 2 ? '' : people
+          .filter((p) => !targeting.audience.includes(p.id) && (p.name + ' ' + p.email + ' ' + (p.distributor || '')).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(q))
+          .slice(0, 8).map((p) => '<button type="button" class="bc-kit-hit" data-add="' + p.id + '">+ ' + escT(p.name) + ' <small>' + escT(p.distributor || p.email) + '</small></button>').join('');
+      });
+      aud.addEventListener('click', (ev) => {
+        const add = ev.target.closest('[data-add]');
+        const rm = ev.target.closest('[data-rm]');
+        if (add) targeting.audience.push(Number(add.dataset.add));
+        else if (rm) targeting.audience = targeting.audience.filter((id) => id !== Number(rm.dataset.rm));
+        else return;
+        paintAudience();
+      });
+    })();
+
     document.getElementById('edit-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       
@@ -583,7 +428,7 @@ export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: 
       // Disable submit button
       const submitBtn = e.target.querySelector('button[type="submit"]');
       submitBtn.disabled = true;
-      submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Guardando...';
+      submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Guardando…';
       
       try {
         const [response] = await Promise.all([
@@ -591,6 +436,18 @@ export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: 
           axios.put('/api/assets/${asset.id}/labels', { label_ids })
         ]);
         console.log('✅ Update response:', response.data);
+
+        // Countries / private audience (after the main update, which also
+        // writes the classic region field).
+        try {
+          await axios.put('/api/assets/${asset.id}/targeting', {
+            visibility: targeting.visibility,
+            countries: targeting.visibility === 'private' ? [] : targeting.countries,
+            audience: targeting.visibility === 'private' ? targeting.audience : [],
+          });
+        } catch (targetError) {
+          alert('Material guardado, pero no sus países: ' + (targetError.response?.data?.error || targetError.message));
+        }
 
         // Replace main file if a new one was uploaded
         if (pendingFileReplacement) {
@@ -637,14 +494,14 @@ export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: 
         
         // Show success message
         const msg = document.getElementById('message');
-        msg.className = 'fixed top-4 right-4 z-50 p-6 rounded-lg bg-green-500 text-white shadow-2xl border-2 border-green-600 animate-bounce';
-        msg.innerHTML = '<div class="flex items-center gap-3"><i class="fas fa-check-circle text-3xl"></i><div><div class="font-bold text-lg">¡Cambios guardados exitosamente!</div><div class="text-sm opacity-90">Redirigiendo al panel de administración...</div></div></div>';
+        msg.className = 'ea-message is-ok';
+        msg.innerHTML = '<i class="fas fa-circle-check"></i><div><strong>Cambios guardados</strong><span>Volviendo a la biblioteca…</span></div>';
         msg.classList.remove('hidden');
         
         // Re-enable button with success state
         submitBtn.disabled = false;
-        submitBtn.className = 'px-6 py-2 bg-green-600 text-white rounded-lg transition';
-        submitBtn.innerHTML = '<i class="fas fa-check mr-2"></i>¡Guardado!';
+        submitBtn.className = 'ea-btn ea-btn--primary is-done';
+        submitBtn.innerHTML = '<i class="fas fa-check"></i> Guardado';
         
         // Redirect after 2 seconds
         setTimeout(() => {
@@ -656,14 +513,15 @@ export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: 
         
         // Show error message
         const msg = document.getElementById('message');
-        msg.className = 'fixed top-4 right-4 z-50 p-6 rounded-lg bg-red-500 text-white shadow-2xl border-2 border-red-600';
-        msg.innerHTML = '<div class="flex items-center gap-3"><i class="fas fa-exclamation-circle text-3xl"></i><div><div class="font-bold text-lg">Error al guardar</div><div class="text-sm opacity-90">' + (error.response?.data?.message || error.message) + '</div></div></div>';
+        msg.className = 'ea-message is-error';
+        msg.innerHTML = '<i class="fas fa-circle-exclamation"></i><div><strong>No se pudo guardar</strong><span></span></div>';
+        msg.querySelector('span').textContent = error.response?.data?.error || error.response?.data?.message || error.message;
         msg.classList.remove('hidden');
         
         // Re-enable button
         submitBtn.disabled = false;
-        submitBtn.className = 'px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition';
-        submitBtn.innerHTML = '<i class="fas fa-save mr-2"></i>Save Changes';
+        submitBtn.className = 'ea-btn ea-btn--primary';
+        submitBtn.innerHTML = '<i class="fas fa-floppy-disk"></i> Guardar cambios';
       }
     });
   </script>

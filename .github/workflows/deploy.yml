@@ -22,6 +22,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Safety net: production must deploy with production's database and
+      # bucket, never the v2 test ones (wrangler.v2.jsonc).
+      - name: Check production bindings
+        run: |
+          grep -q '"database_id": "c601bc0d-52e3-4b45-bc22-1683580c7c7e"' wrangler.jsonc
+          grep -q '"bucket_name": "brand-portal-assets"' wrangler.jsonc
+          if grep -q -e 'fadbf73f-a6bd-4173-8c9e-c08ce0c892a9' -e 'brand-portal-assets-v2' wrangler.jsonc; then echo "wrangler.jsonc points at the v2 test data" && exit 1; fi
+
       - name: Build
         run: npm run build
 
