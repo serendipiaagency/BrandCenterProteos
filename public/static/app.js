@@ -3586,7 +3586,7 @@ const renderBrandModal = () => {
         <div class="modal-header">
           <h3 class="modal-title">
             <i class="fas fa-${brandModal.id ? 'edit' : 'plus-circle'}"></i>
-            ${brandModal.id ? 'Edit Brand' : 'Add New Brand'}
+            ${brandModal.id ? 'Editar línea' : 'Nueva línea'}
           </h3>
           <button onclick="closeBrandModal()" class="modal-close">
             <i class="fas fa-times"></i>
@@ -3599,7 +3599,7 @@ const renderBrandModal = () => {
               <div class="form-group">
                 <label class="form-label">
                   <i class="fas fa-tag"></i>
-                  Internal Name (ID) <span class="required">*</span>
+                  Identificador interno <span class="required">*</span>
                   <small>Identificador único (minúsculas, sin espacios)</small>
                 </label>
                 <input 
@@ -3618,7 +3618,7 @@ const renderBrandModal = () => {
                 <label class="form-label">
                   <i class="fas fa-heading"></i>
                   Nombre visible <span class="required">*</span>
-                  <small>Public brand name</small>
+                  <small>Nombre que verán los distribuidores</small>
                 </label>
                 <input 
                   id="brand-display-name" 
@@ -3634,22 +3634,22 @@ const renderBrandModal = () => {
             <div class="form-group">
               <label class="form-label">
                 <i class="fas fa-align-left"></i>
-                Brand Description
-                <small>Brief description of this brand</small>
+                Descripción
+                <small>Breve, se muestra en el panel</small>
               </label>
               <textarea 
                 id="brand-description" 
                 rows="3" 
                 class="form-textarea" 
-                placeholder="Enter brand description..."
+                placeholder="Descripción de la línea…"
               >${brandModal.description || ''}</textarea>
             </div>
             
             <div class="form-group">
               <label class="form-label">
                 <i class="fas fa-image"></i>
-                Logo URL
-                <small>Link to brand logo image</small>
+                Logo (URL)
+                <small>Opcional: enlace a una imagen del logo</small>
               </label>
               <input 
                 id="brand-logo-url" 
@@ -3663,8 +3663,8 @@ const renderBrandModal = () => {
             <div class="form-group">
               <label class="form-label">
                 <i class="fas fa-palette"></i>
-                Brand Color
-                <small>Primary color for this brand</small>
+                Color
+                <small>Color principal de la línea</small>
               </label>
               <div class="color-picker-group">
                 <div class="color-picker-preview">
@@ -3693,7 +3693,7 @@ const renderBrandModal = () => {
             </button>
             <button type="submit" class="btn-primary">
               <i class="fas fa-${brandModal.id ? 'save' : 'plus'}"></i>
-              ${brandModal.id ? 'Update Brand' : 'Create Brand'}
+              ${brandModal.id ? 'Guardar' : 'Crear línea'}
             </button>
           </div>
         </form>
@@ -3709,7 +3709,7 @@ const renderMaterialTypeModal = () => {
     <div class="modal-overlay" onclick="closeMaterialTypeModal()">
       <div class="modal-content" onclick="event.stopPropagation()">
         <div class="modal-header">
-          <h3 class="modal-title">${materialTypeModal.id ? 'Edit Category' : 'Add Category'}</h3>
+          <h3 class="modal-title">${materialTypeModal.id ? 'Editar categoría' : 'Nueva categoría'}</h3>
           <button onclick="closeMaterialTypeModal()" class="modal-close">
             <i class="fas fa-times"></i>
           </button>
@@ -3717,34 +3717,34 @@ const renderMaterialTypeModal = () => {
         
         <form onsubmit="handleMaterialTypeSubmit(event)" class="modal-body">
           <div class="form-group">
-            <label class="form-label">Name (ID) *</label>
+            <label class="form-label">Identificador interno *</label>
             <input id="material-type-name" type="text" required value="${materialTypeModal.name || ''}" class="form-input" placeholder="brand_books" />
           </div>
           
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label">Display Name (English) *</label>
+              <label class="form-label">Nombre en inglés *</label>
               <input id="material-type-display-en" type="text" required value="${materialTypeModal.display_name_en || materialTypeModal.display_name || ''}" class="form-input" placeholder="Guías de marca" />
             </div>
             
             <div class="form-group">
-              <label class="form-label">Nombre visible (español)</label>
+              <label class="form-label">Nombre en español</label>
               <input id="material-type-display-es" type="text" value="${materialTypeModal.display_name_es || materialTypeModal.display_name || ''}" class="form-input" placeholder="Guías de Marca" />
             </div>
           </div>
           
           <div class="form-group">
             <label class="form-label">Descripción</label>
-            <textarea id="material-type-description" rows="3" class="form-input" placeholder="Category description">${materialTypeModal.description || ''}</textarea>
+            <textarea id="material-type-description" rows="3" class="form-input" placeholder="Descripción de la categoría">${materialTypeModal.description || ''}</textarea>
           </div>
           
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label">Icon (FontAwesome) *</label>
+              <label class="form-label">Icono (Font Awesome) *</label>
               <input id="material-type-icon" type="text" required value="${materialTypeModal.icon || 'fa-file'}" class="form-input" placeholder="fa-file-pdf" />
               <small style="color: var(--gray-600); font-size: 0.75rem;">
                 <i class="fas ${materialTypeModal.icon || 'fa-file'}"></i> Preview
-                | <a href="https://fontawesome.com/icons" target="_blank">Browse icons</a>
+                | <a href="https://fontawesome.com/icons" target="_blank">Ver iconos</a>
               </small>
             </div>
             
@@ -3758,7 +3758,7 @@ const renderMaterialTypeModal = () => {
             <button type="button" onclick="closeMaterialTypeModal()" class="btn-secondary">Cancelar</button>
             <button type="submit" class="btn-primary">
               <i class="fas fa-save"></i>
-              ${materialTypeModal.id ? 'Update' : 'Create'} Category
+              ${materialTypeModal.id ? 'Guardar' : 'Crear categoría'} Category
             </button>
           </div>
         </form>
