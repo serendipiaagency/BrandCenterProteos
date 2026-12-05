@@ -517,7 +517,7 @@
   ]
   const Guide = {
     render() {
-      const sections = GUIDE.filter(([, , , p]) => !p || has(p))
+      const sections = GUIDE.filter(([, , p]) => !p || has(p))
       return `
         <div class="ux-guide">
           <header class="ux-page-head"><div>

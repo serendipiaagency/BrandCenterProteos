@@ -3869,7 +3869,7 @@ app.get('/admin', (c) => {
         <script src="/static/v2/country-picker.js?v=1"></script>
         <script src="/static/v2/admin-tools.js?v=6"></script>
         <script src="/static/v2/admin-people.js?v=2"></script>
-        <script src="/static/v2/admin-ux.js?v=4"></script>
+        <script src="/static/v2/admin-ux.js?v=5"></script>
       </body>
     </html>
   )
