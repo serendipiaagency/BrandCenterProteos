@@ -43,7 +43,27 @@ Mismo lenguaje visual que el catálogo v2, todo en español.
 - **Guía de uso reescrita** según cómo funciona ahora el panel, por tareas.
 - **Unos 80 textos y mensajes pasados del inglés al español.**
 
+**Marcas y líneas, Categorías y Etiquetas** (mismo día):
+
+- **Líneas:**
+  - tarjetas con el color o el logo de la línea, descripción y cuántos materiales y
+    distribuidores tiene cada una;
+  - «N materiales» abre la biblioteca ya filtrada por esa línea;
+  - botones para copiar el enlace, verla en el catálogo, editar y borrar.
+- **Categorías:**
+  - lista ordenada con icono, nombre en español e inglés y número de materiales;
+  - flechas para subir y bajar, que fijan el orden del filtro del catálogo.
+- **Etiquetas:**
+  - tarjetas con la etiqueta tal como se ve y cuántos materiales la llevan;
+  - editor nuevo con colores sugeridos y vista previa en vivo.
+- **Las tres páginas:**
+  - buscador;
+  - al borrar, avisa de cuántos materiales se verán afectados;
+  - ventanas de edición traducidas al español.
+
 Comprobado en navegador (escritorio y móvil):
+- en líneas, categorías y etiquetas: la búsqueda, el salto a la biblioteca filtrada, las
+  ventanas de edición y un cambio de orden de categorías, que se dejó como estaba;
 - filtros, vista en lista, edición múltiple y búsqueda rápida con teclado;
 - menú móvil;
 - guardado real en la página de edición, con el título restaurado después.
