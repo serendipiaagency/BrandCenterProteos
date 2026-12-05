@@ -6,6 +6,50 @@ esto está en https://brandcenter.pbserum.com hasta que se apruebe el paso a pro
 
 ---
 
+## 5 de diciembre de 2026 — Rediseño del panel de administración
+
+Mismo lenguaje visual que el catálogo v2, todo en español.
+
+- **Inicio**, que antes solo contaba materiales (limitados a 200) y mostraba tarjetas
+  gigantes de líneas:
+  - cifras reales: materiales publicados, descargas y accesos de los últimos 30 días,
+    y la nota de calidad;
+  - accesos rápidos: subir, subida múltiple, nuevo usuario, crear kit y buscar;
+  - «Necesita atención», con acceso directo a cada problema;
+  - últimos materiales y los más descargados.
+- **Biblioteca reconstruida:**
+  - barra de filtros fija (búsqueda, línea, categoría, tipo, estado, visibilidad y
+    orden);
+  - tarjetas compactas, con la descripción fuera de la tarjeta, insignias de tipo,
+    borrador y privado, líneas y resumen de países;
+  - vista en lista;
+  - acciones discretas: el botón rojo de borrar ya no destaca;
+  - muestra todos los materiales, antes estaba limitada a 200.
+- **Página de edición de un material rediseñada:**
+  - dos columnas: datos a la izquierda, y vista previa, archivo, estado y «Guardar» siempre
+    a la vista a la derecha;
+  - en español;
+  - ya no ofrece las líneas desactivadas;
+  - nuevo idioma «Sin idioma».
+- **Búsqueda rápida** con Ctrl K (⌘K en Mac): páginas, materiales y usuarios.
+- **Móvil:** menú lateral que se abre con un botón, en lugar de una tira horizontal.
+- **Actividad e Informes:** fuera los degradados de colores; corregida la etiqueta de
+  línea que se montaba sobre el nombre.
+- **Avisos y carga:**
+  - los avisos aparecen abajo en el centro, como en el catálogo, y los lectores de
+    pantalla los anuncian;
+  - mientras carga, una barra fina arriba en lugar de un recuadro que bloqueaba toda la
+    pantalla.
+- **Guía de uso reescrita** según cómo funciona ahora el panel, por tareas.
+- **Unos 80 textos y mensajes pasados del inglés al español.**
+
+Comprobado en navegador (escritorio y móvil):
+- filtros, vista en lista, edición múltiple y búsqueda rápida con teclado;
+- menú móvil;
+- guardado real en la página de edición, con el título restaurado después.
+
+---
+
 ## 4 de diciembre de 2026 (tarde) — Limpieza del catálogo y paso a producción preparado
 
 ### Limpieza del catálogo (en v2)
