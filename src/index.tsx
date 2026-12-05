@@ -3865,7 +3865,7 @@ app.get('/admin', (c) => {
       </head>
       <body>
         <div id="app"></div>
-        <script src="/static/app.js?v=39"></script>
+        <script src="/static/app.js?v=40"></script>
         <script src="/static/v2/country-picker.js?v=1"></script>
         <script src="/static/v2/admin-tools.js?v=6"></script>
         <script src="/static/v2/admin-people.js?v=2"></script>

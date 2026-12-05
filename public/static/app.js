@@ -3743,7 +3743,7 @@ const renderMaterialTypeModal = () => {
               <label class="form-label">Icono (Font Awesome) *</label>
               <input id="material-type-icon" type="text" required value="${materialTypeModal.icon || 'fa-file'}" class="form-input" placeholder="fa-file-pdf" />
               <small style="color: var(--gray-600); font-size: 0.75rem;">
-                <i class="fas ${materialTypeModal.icon || 'fa-file'}"></i> Preview
+                <i class="fas ${materialTypeModal.icon || 'fa-file'}"></i> Vista previa
                 | <a href="https://fontawesome.com/icons" target="_blank">Ver iconos</a>
               </small>
             </div>
@@ -3758,7 +3758,7 @@ const renderMaterialTypeModal = () => {
             <button type="button" onclick="closeMaterialTypeModal()" class="btn-secondary">Cancelar</button>
             <button type="submit" class="btn-primary">
               <i class="fas fa-save"></i>
-              ${materialTypeModal.id ? 'Guardar' : 'Crear categoría'} Category
+              ${materialTypeModal.id ? 'Guardar' : 'Crear categoría'}
             </button>
           </div>
         </form>
