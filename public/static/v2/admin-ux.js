@@ -533,6 +533,251 @@
     },
   }
 
+
+  // ============================================================
+  // Marcas y líneas · Categorías · Etiquetas
+  // ============================================================
+  // Counts come from the library list (state.assets: every material,
+  // drafts included); distributor counts from /api/people when allowed.
+  const usage = () => {
+    const lines = new Map()
+    const types = new Map()
+    const labels = new Map()
+    for (const a of state.assets || []) {
+      new Set([a.brand_id, ...(a.brand_ids || [])].filter(Boolean)).forEach((id) => lines.set(id, (lines.get(id) || 0) + 1))
+      if (a.material_type_id) types.set(a.material_type_id, (types.get(a.material_type_id) || 0) + 1)
+      ;(a.labels || []).forEach((l) => labels.set(l.id, (labels.get(l.id) || 0) + 1))
+    }
+    return { lines, types, labels }
+  }
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+  const LABEL_PRESETS = [['#10b981', '#ffffff'], ['#3b82f6', '#ffffff'], ['#f59e0b', '#1a202c'], ['#ef4444', '#ffffff'], ['#8b5cf6', '#ffffff'], ['#002f57', '#ffffff'], ['#1a202c', '#ffffff'], ['#e2e8f0', '#1a202c']]
+
+  const Tax = {
+    q: { brands: '', categories: '', labels: '' },
+    people: null,
+    loadPeople() {
+      if (this.people || this._loadingPeople || !has('users.view')) return
+      this._loadingPeople = true
+      axios.get('/api/people').then((r) => {
+        this.people = r.data.people.filter((p) => p.active)
+        if (['brands'].includes(state.currentPage)) render()
+      }).catch(() => (this.people = []))
+    },
+    search(kind, value) {
+      this.q[kind] = value
+      const box = document.getElementById(`ux-tax-${kind}`)
+      if (box) box.innerHTML = this[`${kind}Items`]()
+    },
+    head(title, subtitle, kind, button) {
+      return `
+        <header class="ux-page-head">
+          <div><h1 class="page-title">${title}</h1><p class="page-subtitle">${subtitle}</p></div>
+          <div class="ux-head-actions">${button}</div>
+        </header>
+        <div class="ux-toolbar ux-toolbar--slim" role="search">
+          <label class="ux-search"><i class="fas fa-magnifying-glass" aria-hidden="true"></i>
+            <input type="search" placeholder="Buscar…" value="${esc(this.q[kind])}" oninput="BCAdmin.tax.search('${kind}', this.value)" aria-label="Buscar"></label>
+        </div>`
+    },
+    showLine(id) {
+      Lib.f = { q: '', line: String(id), category: '', kind: '', status: '', visibility: '', sort: 'recent' }
+      navigateTo('assets')
+    },
+    showCategory(id) {
+      Lib.f = { q: '', line: '', category: String(id), kind: '', status: '', visibility: '', sort: 'recent' }
+      navigateTo('assets')
+    },
+
+    // ---------- Marcas y líneas ----------
+    brandsItems() {
+      const { lines } = usage()
+      const q = norm(this.q.brands).trim()
+      const people = this.people
+      const list = (state.brands || [])
+        .filter((b) => !q || norm(`${b.display_name} ${b.name} ${b.description || ''}`).includes(q))
+        .sort((a, b) => (lines.get(b.id) || 0) - (lines.get(a.id) || 0) || String(a.display_name).localeCompare(String(b.display_name), 'es'))
+      if (!list.length) return '<div class="ux-emptybox"><i class="fas fa-tags"></i><h3>Ninguna línea con esa búsqueda</h3></div>'
+      return list.map((b) => {
+        const n = lines.get(b.id) || 0
+        const d = people ? people.filter((p) => (p.brands_access || []).includes(b.id) && ['distributor', 'agency'].includes(p.role)).length : null
+        const json = JSON.stringify(b).replace(/'/g, '&#39;').replace(/"/g, '&quot;')
+        return `
+          <article class="ux-tile">
+            <div class="ux-tile__band" style="--c:${esc(b.color || '#99a3b3')}">
+              ${b.logo_url ? `<img src="${esc(b.logo_url)}" alt="" loading="lazy">` : `<span class="ux-tile__mono">${esc(String(b.display_name || b.name).replace(/[^A-Za-zÀ-ÿ0-9 ]/g, '').split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase())}</span>`}
+            </div>
+            <div class="ux-tile__body">
+              <h3 class="ux-tile__title">${esc(b.display_name)}</h3>
+              <p class="ux-tile__code" title="Identificador interno">${esc(b.name)}</p>
+              ${b.description && b.description !== 'N/A' ? `<p class="ux-tile__desc">${esc(b.description)}</p>` : ''}
+              <p class="ux-tile__stats">
+                <button type="button" class="ux-linklike" onclick="BCAdmin.tax.showLine(${b.id})" ${n ? '' : 'disabled'}>${plural(n, 'material', 'materiales')}</button>
+                ${d === null ? '' : `<span>${plural(d, 'distribuidor', 'distribuidores')}</span>`}
+              </p>
+            </div>
+            <div class="ux-tile__actions">
+              <button type="button" class="ux-btn" onclick='openBrandModal(${json})'><i class="fas fa-pen"></i> Editar</button>
+              <button type="button" class="ux-iconbtn" onclick="copyBrandLink('${esc(b.name)}')" title="Copiar el enlace a esta línea en el catálogo" aria-label="Copiar enlace"><i class="fas fa-link"></i></button>
+              <a class="ux-iconbtn" href="/brand-v2/${encodeURIComponent(b.name)}" target="_blank" rel="noopener" title="Ver en el catálogo" aria-label="Ver en el catálogo"><i class="fas fa-arrow-up-right-from-square"></i></a>
+              <button type="button" class="ux-iconbtn ux-iconbtn--danger" onclick="BCAdmin.tax.deleteBrand(${b.id}, ${n})" title="Borrar" aria-label="Borrar ${esc(b.display_name)}"><i class="fas fa-trash"></i></button>
+            </div>
+          </article>`
+      }).join('')
+    },
+    deleteBrand(id, n) {
+      if (n && !confirm(`Esta línea tiene ${plural(n, 'material', 'materiales')}. Si la borras, dejarán de verse para quien solo tenga esta línea. ¿Seguir?`)) return
+      handleDeleteBrand(id)
+    },
+    brands() {
+      this.loadPeople()
+      const count = (state.brands || []).length
+      return `
+        <div class="ux-tax">
+          ${this.head('Marcas y líneas', `${plural(count, 'línea de producto', 'líneas de producto')}. Un distribuidor ve los materiales de las líneas que tiene asignadas.`, 'brands',
+            '<button onclick="openBrandModal()" class="btn-primary"><i class="fas fa-plus"></i> Nueva línea</button>')}
+          <div class="ux-tiles" id="ux-tax-brands">${this.brandsItems()}</div>
+        </div>`
+    },
+
+    // ---------- Categorías ----------
+    categoriesItems() {
+      const { types } = usage()
+      const q = norm(this.q.categories).trim()
+      const list = [...(state.materialTypes || [])].sort((a, b) => (a.sort_order || 999) - (b.sort_order || 999))
+      const shown = list.filter((t) => !q || norm(`${t.display_name} ${t.display_name_es} ${t.description || ''}`).includes(q))
+      if (!shown.length) return '<div class="ux-emptybox"><i class="fas fa-layer-group"></i><h3>Ninguna categoría con esa búsqueda</h3></div>'
+      return shown.map((t) => {
+        const i = list.indexOf(t)
+        const n = types.get(t.id) || 0
+        const json = JSON.stringify(t).replace(/'/g, '&#39;').replace(/"/g, '&quot;')
+        return `
+          <li class="ux-cat">
+            <span class="ux-cat__icon"><i class="fas ${esc(t.icon || 'fa-folder')}" aria-hidden="true"></i></span>
+            <div class="ux-cat__text">
+              <strong>${esc(t.display_name_es || t.display_name)}</strong>
+              <small>${esc(t.display_name)}${t.description && t.description !== 'N/A' ? ` · ${esc(t.description)}` : ''}</small>
+            </div>
+            <button type="button" class="ux-linklike ux-cat__count" onclick="BCAdmin.tax.showCategory(${t.id})" ${n ? '' : 'disabled'}>${plural(n, 'material', 'materiales')}</button>
+            ${q ? '' : `<span class="ux-cat__order">
+              <button type="button" class="ux-iconbtn" onclick="BCAdmin.tax.move(${t.id}, -1)" ${i === 0 ? 'disabled' : ''} title="Subir" aria-label="Subir ${esc(t.display_name_es || t.display_name)}"><i class="fas fa-arrow-up"></i></button>
+              <button type="button" class="ux-iconbtn" onclick="BCAdmin.tax.move(${t.id}, 1)" ${i === list.length - 1 ? 'disabled' : ''} title="Bajar" aria-label="Bajar ${esc(t.display_name_es || t.display_name)}"><i class="fas fa-arrow-down"></i></button>
+            </span>`}
+            <button type="button" class="ux-iconbtn" onclick='openMaterialTypeModal(${json})' title="Editar" aria-label="Editar ${esc(t.display_name_es || t.display_name)}"><i class="fas fa-pen"></i></button>
+            <button type="button" class="ux-iconbtn ux-iconbtn--danger" onclick="BCAdmin.tax.deleteCategory(${t.id}, ${n})" title="Borrar" aria-label="Borrar ${esc(t.display_name_es || t.display_name)}"><i class="fas fa-trash"></i></button>
+          </li>`
+      }).join('')
+    },
+    async move(id, dir) {
+      const list = [...state.materialTypes].sort((a, b) => (a.sort_order || 999) - (b.sort_order || 999))
+      const i = list.findIndex((t) => t.id === id)
+      const j = i + dir
+      if (j < 0 || j >= list.length) return
+      // Renumber everything so equal or missing positions can't get stuck.
+      ;[list[i], list[j]] = [list[j], list[i]]
+      const changed = list.map((t, k) => ({ t, order: k + 1 })).filter(({ t, order }) => t.sort_order !== order)
+      try {
+        await Promise.all(changed.map(({ t, order }) => axios.put(`/api/material-types/${t.id}`, {
+          display_name_en: t.display_name, display_name_es: t.display_name_es, description: t.description, icon: t.icon, sort_order: order,
+        })))
+        changed.forEach(({ t, order }) => (t.sort_order = order))
+        render()
+      } catch (err) {
+        showNotification('No se pudo cambiar el orden', 'error')
+      }
+    },
+    deleteCategory(id, n) {
+      if (n && !confirm(`Esta categoría tiene ${plural(n, 'material', 'materiales')}, que se quedarán sin categoría. ¿Seguir?`)) return
+      handleDeleteMaterialType(id)
+    },
+    categories() {
+      const count = (state.materialTypes || []).length
+      return `
+        <div class="ux-tax">
+          ${this.head('Categorías', `${plural(count, 'categoría', 'categorías')}. El orden de esta lista es el del filtro del catálogo.`, 'categories',
+            '<button onclick="openMaterialTypeModal()" class="btn-primary"><i class="fas fa-plus"></i> Nueva categoría</button>')}
+          <ul class="ux-cats" id="ux-tax-categories">${this.categoriesItems()}</ul>
+        </div>`
+    },
+
+    // ---------- Etiquetas ----------
+    labelsItems() {
+      const { labels } = usage()
+      const q = norm(this.q.labels).trim()
+      const list = (state.labels || []).filter((l) => !q || norm(l.name).includes(q))
+      if (!list.length) return `<div class="ux-emptybox"><i class="fas fa-bookmark"></i><h3>${q ? 'Ninguna etiqueta con esa búsqueda' : 'Todavía no hay etiquetas'}</h3><p>Sirven para destacar materiales en el catálogo: «Nuevo», «Actualizado», «Oferta»…</p></div>`
+      return list.map((l) => {
+        const n = labels.get(l.id) || 0
+        const json = JSON.stringify(l).replace(/'/g, '&#39;').replace(/"/g, '&quot;')
+        return `
+          <article class="ux-labelcard">
+            <span class="ux-labelchip" style="background:${esc(l.color)};color:${esc(l.text_color)}">${esc(l.name)}</span>
+            <span class="ux-labelcard__count">${plural(n, 'material', 'materiales')}</span>
+            <span class="ux-labelcard__actions">
+              <button type="button" class="ux-iconbtn" onclick='openLabelModal(${json})' title="Editar" aria-label="Editar ${esc(l.name)}"><i class="fas fa-pen"></i></button>
+              <button type="button" class="ux-iconbtn ux-iconbtn--danger" onclick='handleDeleteLabel(${l.id}, ${JSON.stringify(l.name).replace(/'/g, '&#39;').replace(/"/g, '&quot;')})' title="Borrar" aria-label="Borrar ${esc(l.name)}"><i class="fas fa-trash"></i></button>
+            </span>
+          </article>`
+      }).join('')
+    },
+    labelEditor() {
+      if (typeof labelModal === 'undefined' || labelModal === null) return ''
+      const m = labelModal
+      const color = m.color || '#3b82f6'
+      const text = m.text_color || '#ffffff'
+      return `
+        <div class="modal-overlay" onclick="closeLabelModal()">
+          <div class="modal-content" style="max-width:480px" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="ux-label-title">
+            <div class="modal-header">
+              <h3 class="modal-title" id="ux-label-title">${m.id ? 'Editar etiqueta' : 'Nueva etiqueta'}</h3>
+              <button class="modal-close" onclick="closeLabelModal()" aria-label="Cerrar"><i class="fas fa-times"></i></button>
+            </div>
+            <form onsubmit="handleSaveLabel(event)" class="modal-body ux-labelform">
+              <div class="ux-labelform__preview"><span id="label-preview" class="ux-labelchip" style="background:${esc(color)};color:${esc(text)}">${esc(m.name || 'Vista previa')}</span></div>
+              <label class="ea-field-like">Nombre
+                <input id="label-name" class="form-input" value="${esc(m.name || '')}" placeholder="Nuevo, Actualizado, Oferta…" maxlength="30" required
+                  oninput="document.getElementById('label-preview').textContent = this.value || 'Vista previa'"></label>
+              <div class="ux-labelform__presets" role="group" aria-label="Colores sugeridos">
+                ${LABEL_PRESETS.map(([bg, fg]) => `<button type="button" style="background:${bg};color:${fg}" aria-label="Color ${bg}"
+                  onclick="BCAdmin.tax.setLabelColors('${bg}', '${fg}')">Aa</button>`).join('')}
+              </div>
+              <div class="ux-labelform__colors">
+                <label>Fondo <input id="label-color" type="color" value="${esc(color)}" oninput="BCAdmin.tax.setLabelColors(this.value, null)"><code id="label-color-hex">${esc(color)}</code></label>
+                <label>Texto <input id="label-text-color" type="color" value="${esc(text)}" oninput="BCAdmin.tax.setLabelColors(null, this.value)"><code id="label-text-hex">${esc(text)}</code></label>
+              </div>
+              <div class="modal-footer">
+                <button type="button" class="btn-secondary" onclick="closeLabelModal()">Cancelar</button>
+                <button type="submit" class="btn-primary"><i class="fas fa-floppy-disk"></i> Guardar</button>
+              </div>
+            </form>
+          </div>
+        </div>`
+    },
+    setLabelColors(bg, fg) {
+      const preview = document.getElementById('label-preview')
+      if (bg) {
+        document.getElementById('label-color').value = bg
+        document.getElementById('label-color-hex').textContent = bg
+        preview.style.background = bg
+      }
+      if (fg) {
+        document.getElementById('label-text-color').value = fg
+        document.getElementById('label-text-hex').textContent = fg
+        preview.style.color = fg
+      }
+    },
+    labels() {
+      const count = (state.labels || []).length
+      return `
+        <div class="ux-tax">
+          ${this.head('Etiquetas', `${plural(count, 'etiqueta', 'etiquetas')}. Se muestran sobre la imagen del material en el catálogo.`, 'labels',
+            '<button onclick="openLabelModal()" class="btn-primary"><i class="fas fa-plus"></i> Nueva etiqueta</button>')}
+          <div class="ux-labelgrid" id="ux-tax-labels">${this.labelsItems()}</div>
+        </div>
+        ${this.labelEditor()}`
+    },
+  }
+
   // ============================================================
   // Wiring
   // ============================================================
@@ -543,12 +788,16 @@
   Object.assign(base, {
     home: Home,
     lib: Lib,
+    tax: Tax,
     palette: Palette,
     nav: Nav,
     renderPage(page) {
       if (page === 'dashboard') return Home.render()
       if (page === 'assets') return Lib.render()
       if (page === 'instructions') return Guide.render()
+      if (page === 'brands') return Tax.brands()
+      if (page === 'categories') return Tax.categories()
+      if (page === 'labels') return Tax.labels()
       return baseRender(page)
     },
     onNavigate(page) {

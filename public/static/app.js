@@ -4811,10 +4811,10 @@ const render = () => {
       pageContent = window.BCAdmin ? BCAdmin.renderPage('users') : renderUsersPage()
       break
     case 'brands':
-      pageContent = renderBrandsPage()
+      pageContent = window.BCAdmin?.tax ? BCAdmin.renderPage('brands') : renderBrandsPage()
       break
     case 'categories':
-      pageContent = renderCategoriesPage()
+      pageContent = window.BCAdmin?.tax ? BCAdmin.renderPage('categories') : renderCategoriesPage()
       break
     case 'analytics':
       pageContent = renderAnalyticsPage()
@@ -4823,7 +4823,7 @@ const render = () => {
       pageContent = renderReportsPage()
       break
     case 'labels':
-      pageContent = renderLabelsPage()
+      pageContent = window.BCAdmin?.tax ? BCAdmin.renderPage('labels') : renderLabelsPage()
       break
     case 'quality':
     case 'kits':
