@@ -542,7 +542,7 @@ const handleLogin = async (e) => {
     }
   } catch (error) {
     console.error('Login error:', error)
-    showNotification('Invalid credentials', 'error')
+    showNotification('Email o contraseña incorrectos', 'error')
   } finally {
     // Only hide loading if we're not redirecting
     const urlParams = new URLSearchParams(window.location.search)
@@ -700,7 +700,7 @@ const loadInitialData = async () => {
     if (perms.includes('assets.manage') || perms.includes('catalog.all') || !perms.length) await loadAssets()
   } catch (error) {
     console.error('Error loading data:', error)
-    showNotification('Error loading data', 'error')
+    showNotification('No se pudieron cargar los datos', 'error')
   } finally {
     hideLoading()
   }
@@ -764,7 +764,7 @@ const loadAssets = async () => {
     render()
   } catch (error) {
     console.error('Error loading assets:', error)
-    showNotification('Error loading assets', 'error')
+    showNotification('No se pudieron cargar los materiales', 'error')
   }
 }
 
@@ -812,7 +812,7 @@ const loadUsers = async () => {
     render()
   } catch (error) {
     console.error('Error loading users:', error)
-    showNotification('Error loading users', 'error')
+    showNotification('No se pudieron cargar los usuarios', 'error')
   }
 }
 
@@ -840,7 +840,7 @@ const loadAnalytics = async () => {
     render()
   } catch (error) {
     console.error('Error loading analytics:', error)
-    showNotification('Error loading analytics', 'error')
+    showNotification('No se pudo cargar la actividad', 'error')
   } finally {
     hideLoading()
   }
@@ -869,7 +869,7 @@ const loadUserDetailHistory = async (userId) => {
     render()
   } catch (error) {
     console.error('Error loading user history:', error)
-    showNotification('Error loading user history', 'error')
+    showNotification('No se pudo cargar el historial', 'error')
   } finally {
     hideLoading()
   }
@@ -1109,7 +1109,7 @@ const closeUploadModal = () => {
 
 const openBulkEditModal = () => {
   if (state.selectedAssets.length === 0) {
-    showNotification('Please select at least one asset', 'error')
+    showNotification('Selecciona al menos un material', 'error')
     return
   }
   bulkEditModalOpen = true
@@ -1142,7 +1142,7 @@ const handleBulkEdit = async (e) => {
       const brandIds = selectedOptions.map(option => parseInt(option.value)).filter(id => id && !isNaN(id))
       
       if (brandIds.length === 0) {
-        showNotification('Please select at least one brand', 'error')
+        showNotification('Elige al menos una línea', 'error')
         hideLoading()
         return
       }
@@ -1169,7 +1169,7 @@ const handleBulkEdit = async (e) => {
       state.assets = await api.getAssets({})
       render()
       
-      showNotification(`Successfully updated ${response.updated} asset(s)`, 'success')
+      showNotification(`${response.updated} material(es) actualizado(s)`, 'success')
       
     } else if (operation === 'add_brands') {
       // Add brands to existing ones
@@ -1178,7 +1178,7 @@ const handleBulkEdit = async (e) => {
       const brandIds = selectedOptions.map(option => parseInt(option.value)).filter(id => id && !isNaN(id))
       
       if (brandIds.length === 0) {
-        showNotification('Please select at least one brand', 'error')
+        showNotification('Elige al menos una línea', 'error')
         hideLoading()
         return
       }
@@ -1195,7 +1195,7 @@ const handleBulkEdit = async (e) => {
       state.assets = await api.getAssets({})
       render()
       
-      showNotification(`Successfully updated ${response.updated} asset(s)`, 'success')
+      showNotification(`${response.updated} material(es) actualizado(s)`, 'success')
       
     } else if (operation === 'remove_brands') {
       // Remove brands from assets
@@ -1204,7 +1204,7 @@ const handleBulkEdit = async (e) => {
       const brandIds = selectedOptions.map(option => parseInt(option.value)).filter(id => id && !isNaN(id))
       
       if (brandIds.length === 0) {
-        showNotification('Please select at least one brand', 'error')
+        showNotification('Elige al menos una línea', 'error')
         hideLoading()
         return
       }
@@ -1221,12 +1221,12 @@ const handleBulkEdit = async (e) => {
       state.assets = await api.getAssets({})
       render()
       
-      showNotification(`Successfully updated ${response.updated} asset(s)`, 'success')
+      showNotification(`${response.updated} material(es) actualizado(s)`, 'success')
     }
     
   } catch (error) {
     console.error('❌ Error in bulk edit:', error)
-    showNotification('Error updating assets', 'error')
+    showNotification('No se pudieron actualizar los materiales', 'error')
   } finally {
     hideLoading()
   }
@@ -1339,7 +1339,7 @@ const handleAssetUpdate = async (e) => {
     const hasUndefined = Object.entries(updateData).some(([key, value]) => value === undefined)
     if (hasUndefined) {
       console.error('❌ CRITICAL: Update data contains undefined values!', updateData)
-      showNotification('Error: Invalid form data', 'error')
+      showNotification('Revisa los datos del formulario', 'error')
       hideLoading()
       return
     }
@@ -1383,7 +1383,7 @@ const handleAssetUpdate = async (e) => {
     render()
     
     // Show success message immediately
-    showNotification('Asset updated successfully!', 'success')
+    showNotification('Material guardado', 'success')
     
     // Background: reload from server to sync with DB (after a delay)
     setTimeout(async () => {
@@ -1401,7 +1401,7 @@ const handleAssetUpdate = async (e) => {
   } catch (error) {
     console.error('❌ Asset update error:', error)
     console.error('Error details:', error.response ? error.response.data : error.message)
-    showNotification('Error updating asset: ' + (error.response?.data?.message || error.message), 'error')
+    showNotification('No se pudo guardar el material: ' + (error.response?.data?.message || error.message), 'error')
   } finally {
     hideLoading()
   }
@@ -1414,7 +1414,7 @@ const handleFileUpload = async (e) => {
   const file = fileInput.files[0]
   
   if (!file) {
-    showNotification('Please select a file', 'error')
+    showNotification('Elige un archivo', 'error')
     return
   }
   
@@ -1560,7 +1560,7 @@ const handleFileUpload = async (e) => {
     }
     
     // Show success message AFTER reload
-    showNotification('File uploaded successfully!', 'success')
+    showNotification('Material subido', 'success')
   } catch (error) {
     console.error('Upload error:', error)
     const detail = error?.response?.data?.error || error?.response?.data?.message || error?.message || 'Error desconocido'
@@ -1665,10 +1665,10 @@ const exportUsersToExcel = async () => {
     document.body.removeChild(link)
     window.URL.revokeObjectURL(url)
     
-    showNotification('Users exported successfully!', 'success')
+    showNotification('Usuarios exportados', 'success')
   } catch (error) {
     console.error('Error exporting users:', error)
-    showNotification('Error exporting users', 'error')
+    showNotification('No se pudieron exportar los usuarios', 'error')
   } finally {
     hideLoading()
   }
@@ -1749,7 +1749,7 @@ const syncUsersToMailchimp = async () => {
   } catch (error) {
     console.error('Error syncing to Mailchimp:', error)
     const errorMessage = error.response?.data?.details || error.response?.data?.error || error.message
-    showNotification(`Error syncing to Mailchimp: ${errorMessage}`, 'error')
+    showNotification(`Error al sincronizar con Mailchimp: ${errorMessage}`, 'error')
   } finally {
     hideLoading()
   }
@@ -1831,17 +1831,17 @@ const handleUserSubmit = async (e) => {
     
     if (userModal.id) {
       await api.updateUser(userModal.id, userData)
-      showNotification('User updated successfully!', 'success')
+      showNotification('Usuario guardado', 'success')
     } else {
       await api.createUser(userData)
-      showNotification('User created successfully!', 'success')
+      showNotification('Usuario creado', 'success')
     }
     
     closeUserModal()
     await loadUsers()
   } catch (error) {
     console.error('User save error:', error)
-    showNotification('Error saving user', 'error')
+    showNotification('No se pudo guardar el usuario', 'error')
   } finally {
     hideLoading()
   }
@@ -1899,11 +1899,11 @@ const handleDeleteAsset = async (assetId) => {
   try {
     showLoading()
     await api.deleteAsset(assetId)
-    showNotification('Asset deleted successfully!', 'success')
+    showNotification('Material borrado', 'success')
     await loadAssets()
   } catch (error) {
     console.error('Delete error:', error)
-    showNotification('Error deleting asset', 'error')
+    showNotification('No se pudo borrar el material', 'error')
   } finally {
     hideLoading()
   }
@@ -1947,17 +1947,17 @@ const handleBrandSubmit = async (e) => {
     
     if (brandModal.id) {
       await api.updateBrand(brandModal.id, brandData)
-      showNotification('Brand updated successfully!', 'success')
+      showNotification('Línea guardada', 'success')
     } else {
       await api.createBrand(brandData)
-      showNotification('Brand created successfully!', 'success')
+      showNotification('Línea creada', 'success')
     }
     
     closeBrandModal()
     await loadInitialData()
   } catch (error) {
     console.error('Brand save error:', error)
-    showNotification('Error saving brand', 'error')
+    showNotification('No se pudo guardar la línea', 'error')
   } finally {
     hideLoading()
   }
@@ -1969,11 +1969,11 @@ const handleDeleteBrand = async (brandId) => {
   try {
     showLoading()
     await api.deleteBrand(brandId)
-    showNotification('Brand deleted successfully!', 'success')
+    showNotification('Línea borrada', 'success')
     await loadInitialData()
   } catch (error) {
     console.error('Delete error:', error)
-    showNotification('Error deleting brand', 'error')
+    showNotification('No se pudo borrar la línea', 'error')
   } finally {
     hideLoading()
   }
@@ -2019,17 +2019,17 @@ const handleMaterialTypeSubmit = async (e) => {
     
     if (materialTypeModal.id) {
       await api.updateMaterialType(materialTypeModal.id, materialTypeData)
-      showNotification('Material type updated successfully!', 'success')
+      showNotification('Categoría guardada', 'success')
     } else {
       await api.createMaterialType(materialTypeData)
-      showNotification('Material type created successfully!', 'success')
+      showNotification('Categoría creada', 'success')
     }
     
     closeMaterialTypeModal()
     await loadInitialData()
   } catch (error) {
     console.error('Material type save error:', error)
-    showNotification('Error saving material type', 'error')
+    showNotification('No se pudo guardar la categoría', 'error')
   } finally {
     hideLoading()
   }
@@ -2041,11 +2041,11 @@ const handleDeleteMaterialType = async (typeId) => {
   try {
     showLoading()
     await api.deleteMaterialType(typeId)
-    showNotification('Material type deleted successfully!', 'success')
+    showNotification('Categoría borrada', 'success')
     await loadInitialData()
   } catch (error) {
     console.error('Delete error:', error)
-    showNotification('Error deleting material type', 'error')
+    showNotification('No se pudo borrar la categoría', 'error')
   } finally {
     hideLoading()
   }
@@ -2117,6 +2117,7 @@ const renderHeader = () => {
   return `
     <header class="app-header ad-header">
       <div class="ad-header__inner">
+        <button type="button" class="ad-icon-btn ux-nav-toggle" id="ux-nav-toggle" onclick="BCAdmin.nav.toggle()" aria-label="Menú" aria-expanded="false" aria-controls="ad-sidebar"><i class="fas fa-bars"></i></button>
         <a href="#" class="ad-header__brand" onclick="navigateTo('dashboard'); return false;">
           <img src="/static/v2/brand/pbserum-logo.svg" alt="PBSerum" class="bc-wordmark" width="124" height="22" />
           <span class="ad-header__text">
@@ -2126,6 +2127,9 @@ const renderHeader = () => {
         </a>
 
         <div class="ad-header__actions">
+          <button type="button" class="ux-search-trigger" onclick="BCAdmin.palette.open()" aria-label="Búsqueda rápida">
+            <i class="fas fa-magnifying-glass" aria-hidden="true"></i><span>Buscar…</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd>
+          </button>
           <a href="/catalog-v2" target="_blank" rel="noopener" class="ad-header__link" title="Abrir el catálogo tal como lo ven los distribuidores">
             <i class="fas fa-store"></i><span>Ver catálogo</span>
           </a>
@@ -2169,7 +2173,8 @@ const renderSidebar = () => {
   // The brand/category shortcuts filter the asset library; they live in
   // collapsible groups so the main navigation stays short.
   return `
-    <aside class="app-sidebar ad-sidebar">
+    <div class="ux-nav-scrim" onclick="BCAdmin.nav.toggle(false)"></div>
+    <aside class="app-sidebar ad-sidebar" id="ad-sidebar">
       ${has('assets.manage') || has('catalog.all') ? navGroup('General', [
         navItem('dashboard', 'fa-house', 'Inicio'),
         navItem('assets', 'fa-folder-open', 'Biblioteca de materiales'),
@@ -2196,33 +2201,6 @@ const renderSidebar = () => {
         navItem('instructions', 'fa-book-open', 'Guía de uso'),
       ])}
 
-      ${has('assets.manage') || has('catalog.all') ? `<details class="ad-sidebar__filters" ${state.selectedBrand ? 'open' : ''}>
-        <summary>Filtrar biblioteca por marca</summary>
-        <ul class="sidebar-menu">
-          ${state.brands.map(brand => `
-            <li class="sidebar-item">
-              <a href="#" onclick='navigateTo("assets"); selectBrand(${JSON.stringify(brand).replace(/'/g, '&#39;').replace(/"/g, '&quot;')}); return false;' class="sidebar-link ${state.selectedBrand?.id === brand.id ? 'active' : ''}">
-                <span class="brand-badge" style="background-color: ${adEscape(brand.color)}"></span>
-                <span>${adEscape(brand.display_name)}</span>
-              </a>
-            </li>
-          `).join('')}
-        </ul>
-      </details>
-
-      <details class="ad-sidebar__filters" ${state.selectedMaterialType ? 'open' : ''}>
-        <summary>Filtrar biblioteca por categoría</summary>
-        <ul class="sidebar-menu">
-          ${state.materialTypes.map(type => `
-            <li class="sidebar-item">
-              <a href="#" onclick='navigateTo("assets"); selectMaterialType(${JSON.stringify(type).replace(/'/g, '&#39;').replace(/"/g, '&quot;')}); return false;' class="sidebar-link ${state.selectedMaterialType?.id === type.id ? 'active' : ''}">
-                <i class="fas ${adEscape(type.icon)}"></i>
-                <span>${adEscape(type.display_name)}</span>
-              </a>
-            </li>
-          `).join('')}
-        </ul>
-      </details>` : ''}
     </aside>
   `
 }
@@ -2389,11 +2367,11 @@ const renderAssetsPage = () => {
           <i class="fas fa-folder-open"></i>
         </div>
         ${(state.assetSearch || state.assetFileTypeFilter || state.selectedBrand || state.selectedMaterialType) ? `
-          <h3 class="empty-title">No results for these filters</h3>
-          <p class="empty-description">Try a different search term or clear the filters</p>
+          <h3 class="empty-title">Nada con estos filtros</h3>
+          <p class="empty-description">Prueba otra búsqueda o quita los filtros</p>
         ` : `
-          <h3 class="empty-title">No assets found</h3>
-          <p class="empty-description">Upload your first asset to get started</p>
+          <h3 class="empty-title">Todavía no hay materiales</h3>
+          <p class="empty-description">Sube el primero para empezar</p>
         `}
       </div>
     ` : `
@@ -2465,7 +2443,7 @@ const renderAssetsPage = () => {
                   Descargar
                 </a>
                 ${state.currentUser.role === 'admin' ? `
-                  <button onclick="handleDeleteAsset(${asset.id})" class="btn-delete" style="background: #dc2626; color: white; border: none; padding: 0.625rem; border-radius: 8px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; min-width: 40px;" title="Delete">
+                  <button onclick="handleDeleteAsset(${asset.id})" class="btn-delete" style="background: #dc2626; color: white; border: none; padding: 0.625rem; border-radius: 8px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; min-width: 40px;" title="Borrar">
                     <i class="fas fa-trash"></i>
                   </button>
                 ` : ''}
@@ -2585,20 +2563,20 @@ const renderInstructionsPage = () => {
             <div style="background: white; color: #667eea; width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; font-weight: 700;">
               1
             </div>
-            <h3 style="font-size: 1.25rem; font-weight: 600; margin: 0;">First Step: Upload File</h3>
+            <h3 style="font-size: 1.25rem; font-weight: 600; margin: 0;">Paso 1: sube el archivo</h3>
           </div>
           <ul style="list-style: none; padding-left: 0; margin: 0;">
             <li style="padding: 0.5rem 0; display: flex; align-items: start;">
               <i class="fas fa-check-circle" style="margin-right: 0.75rem; margin-top: 0.25rem; font-size: 1.125rem;"></i>
-              <span><strong>Upload file:</strong> Select and upload the file from your computer</span>
+              <span><strong>Archivo:</strong> Elige el archivo en tu ordenador</span>
             </li>
             <li style="padding: 0.5rem 0; display: flex; align-items: start;">
               <i class="fas fa-check-circle" style="margin-right: 0.75rem; margin-top: 0.25rem; font-size: 1.125rem;"></i>
-              <span><strong>Fill in Title and Description:</strong> Complete these required fields</span>
+              <span><strong>Título y descripción:</strong> Complete these required fields</span>
             </li>
             <li style="padding: 0.5rem 0; display: flex; align-items: start;">
               <i class="fas fa-exclamation-triangle" style="margin-right: 0.75rem; margin-top: 0.25rem; font-size: 1.125rem;"></i>
-              <span><strong>DO NOT close the screen</strong> until Step 2 is completed</span>
+              <span><strong>No cierres esta pantalla</strong> until Step 2 is completed</span>
             </li>
           </ul>
         </div>
@@ -2609,20 +2587,20 @@ const renderInstructionsPage = () => {
             <div style="background: white; color: #f5576c; width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; font-weight: 700;">
               2
             </div>
-            <h3 style="font-size: 1.25rem; font-weight: 600; margin: 0;">Second Step: Classify Asset</h3>
+            <h3 style="font-size: 1.25rem; font-weight: 600; margin: 0;">Paso 2: clasifica el material</h3>
           </div>
           <ul style="list-style: none; padding-left: 0; margin: 0;">
             <li style="padding: 0.5rem 0; display: flex; align-items: start;">
               <i class="fas fa-check-circle" style="margin-right: 0.75rem; margin-top: 0.25rem; font-size: 1.125rem;"></i>
-              <span><strong>Select BRAND(S):</strong> Choose one or multiple brands</span>
+              <span><strong>Elige línea(s):</strong> Choose one or multiple brands</span>
             </li>
             <li style="padding: 0.5rem 0; display: flex; align-items: start;">
               <i class="fas fa-check-circle" style="margin-right: 0.75rem; margin-top: 0.25rem; font-size: 1.125rem;"></i>
-              <span><strong>Select REGION(S):</strong> Define access regions</span>
+              <span><strong>Elige región(es):</strong> Define access regions</span>
             </li>
             <li style="padding: 0.5rem 0; display: flex; align-items: start;">
               <i class="fas fa-check-circle" style="margin-right: 0.75rem; margin-top: 0.25rem; font-size: 1.125rem;"></i>
-              <span><strong>Complete remaining options:</strong> Material Type, Sub-brand, Tags, etc.</span>
+              <span><strong>Complete remaining options:</strong> Categoría, sublínea, etiquetas…</span>
             </li>
           </ul>
         </div>
@@ -2685,7 +2663,7 @@ const renderInstructionsPage = () => {
               <i class="fas fa-check-circle" style="color: #3b82f6; font-size: 1.25rem; margin-top: 0.125rem;"></i>
               <div>
                 <h4 style="font-weight: 600; color: #1e40af; margin: 0 0 0.5rem 0;">Access by BRAND</h4>
-                <p style="margin: 0; color: #1e3a8a;">Users can only see assets from <strong>assigned brands</strong> in their profile.</p>
+                <p style="margin: 0; color: #1e3a8a;">Los usuarios solo ven materiales de <strong>assigned brands</strong> in their profile.</p>
               </div>
             </div>
           </div>
@@ -2696,7 +2674,7 @@ const renderInstructionsPage = () => {
               <i class="fas fa-check-circle" style="color: #8b5cf6; font-size: 1.25rem; margin-top: 0.125rem;"></i>
               <div>
                 <h4 style="font-weight: 600; color: #6d28d9; margin: 0 0 0.5rem 0;">Access by REGION</h4>
-                <p style="margin: 0; color: #5b21b6;">Users can only see assets from their <strong>assigned regions</strong> or with <strong>REGION = GLOBAL</strong>.</p>
+                <p style="margin: 0; color: #5b21b6;">Los usuarios solo ven materiales de sus <strong>assigned regions</strong> or with <strong>REGION = GLOBAL</strong>.</p>
               </div>
             </div>
           </div>
@@ -2741,7 +2719,7 @@ const renderUsersPage = () => {
           <i class="fas fa-sync"></i>
           Sincronizar con Mailchimp
         </button>
-        <button onclick="exportUsersToExcel()" class="btn-secondary" title="Export all users to Excel">
+        <button onclick="exportUsersToExcel()" class="btn-secondary" title="Exportar usuarios a Excel">
           <i class="fas fa-file-excel"></i>
           Exportar a Excel
         </button>
@@ -2756,12 +2734,12 @@ const renderUsersPage = () => {
       <table class="data-table" style="table-layout: fixed; width: 100%; min-width: 900px;">
         <thead>
           <tr>
-            <th style="width: 25%;">User</th>
-            <th style="width: 12%;">Role</th>
-            <th style="width: 15%;">Region</th>
+            <th style="width: 25%;">Usuario</th>
+            <th style="width: 12%;">Rol</th>
+            <th style="width: 15%;">Región</th>
             <th style="width: 15%;">Distributor</th>
-            <th style="width: 10%;">Status</th>
-            <th style="width: 23%; text-align: center;">Actions</th>
+            <th style="width: 10%;">Estado</th>
+            <th style="width: 23%; text-align: center;">Acciones</th>
           </tr>
         </thead>
         <tbody>
@@ -2859,7 +2837,7 @@ const renderUploadModal = () => {
         
         <form onsubmit="handleFileUpload(event)" class="modal-body">
           <div class="form-group">
-            <label class="form-label">File *</label>
+            <label class="form-label">Archivo *</label>
             <input 
               id="upload-file" 
               type="file" 
@@ -2873,22 +2851,22 @@ const renderUploadModal = () => {
           </div>
           
           <div class="form-group">
-            <label class="form-label">Title</label>
+            <label class="form-label">Título</label>
             <input 
               id="upload-title" 
               type="text" 
               class="form-input"
-              placeholder="Asset title"
+              placeholder="Título del material"
             />
           </div>
           
           <div class="form-group">
-            <label class="form-label">Description</label>
+            <label class="form-label">Descripción</label>
             <textarea 
               id="upload-description" 
               rows="3"
               class="form-input"
-              placeholder="Asset description"
+              placeholder="Descripción del material"
             ></textarea>
           </div>
           
@@ -2906,9 +2884,9 @@ const renderUploadModal = () => {
             </div>
 
             <div class="form-group">
-              <label class="form-label">Material Type</label>
+              <label class="form-label">Categoría</label>
               <select id="upload-material-type" class="form-input">
-                <option value="">Select type</option>
+                <option value="">Elige categoría</option>
                 ${state.materialTypes.map(type => `<option value="${type.id}">${type.display_name}</option>`).join('')}
               </select>
             </div>
@@ -2935,7 +2913,7 @@ const renderUploadModal = () => {
             </div>
             
             <div class="form-group">
-              <label class="form-label">Language <span style="color: #9ca3af; font-size: 0.75rem; font-weight: 400;">(Optional)</span></label>
+              <label class="form-label">Idioma <span style="color: #9ca3af; font-size: 0.75rem; font-weight: 400;">(Optional)</span></label>
               <select id="upload-language" class="form-input">
                 <option value="ESP">Español</option>
                 <option value="ENG">English</option>
@@ -2949,11 +2927,11 @@ const renderUploadModal = () => {
           
           <div class="modal-footer">
             <button type="button" onclick="closeUploadModal()" class="btn-secondary">
-              Cancel
+              Cancelar
             </button>
             <button type="submit" class="btn-primary">
               <i class="fas fa-upload"></i>
-              Upload
+              Subir
             </button>
           </div>
         </form>
@@ -2969,7 +2947,7 @@ const renderAssetEditModal = () => {
     <div class="modal-overlay" onclick="closeAssetEditModal()">
       <div class="modal-content" onclick="event.stopPropagation()" style="max-width: 800px;">
         <div class="modal-header">
-          <h3 class="modal-title">Edit Asset</h3>
+          <h3 class="modal-title">Editar material</h3>
           <button onclick="closeAssetEditModal()" class="modal-close">
             <i class="fas fa-times"></i>
           </button>
@@ -2988,23 +2966,23 @@ const renderAssetEditModal = () => {
           </div>
           
           <div class="form-group">
-            <label class="form-label">Title</label>
+            <label class="form-label">Título</label>
             <input 
               id="edit-asset-title" 
               type="text" 
               value="${assetEditModal.title || ''}"
               class="form-input"
-              placeholder="Asset title"
+              placeholder="Título del material"
             />
           </div>
           
           <div class="form-group">
-            <label class="form-label">Description</label>
+            <label class="form-label">Descripción</label>
             <textarea 
               id="edit-asset-description" 
               rows="3"
               class="form-input"
-              placeholder="Asset description"
+              placeholder="Descripción del material"
             >${assetEditModal.description || ''}</textarea>
           </div>
           
@@ -3022,9 +3000,9 @@ const renderAssetEditModal = () => {
             </div>
             
             <div class="form-group">
-              <label class="form-label">Material Type</label>
+              <label class="form-label">Categoría</label>
               <select id="edit-asset-material-type" class="form-input">
-                <option value="">No type</option>
+                <option value="">Sin categoría</option>
                 ${state.materialTypes.map(type => `
                   <option value="${type.id}" ${assetEditModal.material_type_id == type.id ? 'selected' : ''}>
                     ${type.display_name}
@@ -3036,7 +3014,7 @@ const renderAssetEditModal = () => {
           
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label">Region (Multiple selection)</label>
+              <label class="form-label">Región (varias)</label>
               <select id="edit-asset-region" class="form-input" multiple size="6" style="height: auto;">
                 <option value="GLOBAL" ${assetEditModal.regions?.includes('GLOBAL') || assetEditModal.region === 'GLOBAL' ? 'selected' : ''}>GLOBAL</option>
                 <option value="USA" ${assetEditModal.regions?.includes('USA') || assetEditModal.region === 'USA' ? 'selected' : ''}>USA</option>
@@ -3049,7 +3027,7 @@ const renderAssetEditModal = () => {
             </div>
             
             <div class="form-group">
-              <label class="form-label">Country <span style="color: #9ca3af; font-size: 0.75rem; font-weight: 400;">(Optional)</span></label>
+              <label class="form-label">País <span style="color: #9ca3af; font-size: 0.75rem; font-weight: 400;">(Optional)</span></label>
               <input
                 id="edit-asset-country"
                 type="text"
@@ -3074,7 +3052,7 @@ const renderAssetEditModal = () => {
             </div>
             
             <div class="form-group">
-              <label class="form-label">Language <span style="color: #9ca3af; font-size: 0.75rem; font-weight: 400;">(Optional)</span></label>
+              <label class="form-label">Idioma <span style="color: #9ca3af; font-size: 0.75rem; font-weight: 400;">(Optional)</span></label>
               <select id="edit-asset-language" class="form-input">
                 <option value="ENG" ${assetEditModal.language === 'ENG' ? 'selected' : ''}>English</option>
                 <option value="ESP" ${assetEditModal.language === 'ESP' ? 'selected' : ''}>Spanish</option>
@@ -3089,7 +3067,7 @@ const renderAssetEditModal = () => {
           <div class="form-group" style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #e5e7eb;">
             <div style="display: flex; gap: 0.5rem; font-size: 0.875rem; color: #6b7280;">
               <div style="flex: 1;">
-                <strong>File Type:</strong> ${assetEditModal.file_type}
+                <strong>Tipo de archivo:</strong> ${assetEditModal.file_type}
               </div>
               <div style="flex: 1;">
                 <strong>File Size:</strong> ${formatFileSize(assetEditModal.file_size)}
@@ -3102,7 +3080,7 @@ const renderAssetEditModal = () => {
           
           <div class="modal-footer">
             <button type="button" onclick="closeAssetEditModal()" class="btn-secondary">
-              Cancel
+              Cancelar
             </button>
             <button type="submit" class="btn-primary">
               <i class="fas fa-save"></i>
@@ -3141,7 +3119,7 @@ const renderBulkEditModal = () => {
               <select id="bulk-edit-operation" class="form-input" onchange="render()">
                 <option value="set_brands">Replace brands (overwrite existing)</option>
                 <option value="add_brands">Add brands (keep existing + add new)</option>
-                <option value="remove_brands">Remove brands (remove selected from assets)</option>
+                <option value="remove_brands">Quitar líneas (quita las marcadas de los materiales)</option>
               </select>
             </div>
             
@@ -3178,7 +3156,7 @@ const renderBulkEditModal = () => {
           
           <div class="modal-footer">
             <button type="button" onclick="closeBulkEditModal()" class="btn-secondary">
-              Cancel
+              Cancelar
             </button>
             <button type="submit" class="btn-primary">
               <i class="fas fa-check"></i>
@@ -3354,7 +3332,7 @@ const renderUserModal = () => {
             <div class="form-group">
               <label class="form-label">
                 <i class="fas fa-user-tag"></i>
-                Role <span class="required">*</span>
+                Rol <span class="required">*</span>
               </label>
               <select id="user-role" required class="form-input">
                 <option value="admin" ${userModal.role === 'admin' ? 'selected' : ''}>👑 Administrator</option>
@@ -3366,7 +3344,7 @@ const renderUserModal = () => {
             <div class="form-group">
               <label class="form-label">
                 <i class="fas fa-language"></i>
-                Language
+                Idioma
               </label>
               <select id="user-language" class="form-input">
                 <option value="ESP" ${userModal.language === 'ESP' ? 'selected' : ''}>🇪🇸 Español</option>
@@ -3379,7 +3357,7 @@ const renderUserModal = () => {
             <div class="form-group">
               <label class="form-label">
                 <i class="fas fa-globe"></i>
-                Region <small>(Hold Ctrl/Cmd to select multiple)</small>
+                Región <small>(Hold Ctrl/Cmd to select multiple)</small>
               </label>
               <select id="user-region" class="form-input" multiple size="6" style="height: auto;">
                 <option value="GLOBAL" ${userModal.regions?.includes('GLOBAL') || userModal.region === 'GLOBAL' ? 'selected' : ''}>GLOBAL</option>
@@ -3393,7 +3371,7 @@ const renderUserModal = () => {
             <div class="form-group">
               <label class="form-label">
                 <i class="fas fa-flag"></i>
-                Country
+                País
               </label>
               <input id="user-country" type="text" list="countries-datalist" autocomplete="off" value="${userModal.country || ''}" class="form-input" placeholder="Escribe para buscar un país..." />
             </div>
@@ -3442,7 +3420,7 @@ const renderUserModal = () => {
           <div class="modal-footer">
             <button type="button" onclick="closeUserModal()" class="btn-secondary">
               <i class="fas fa-times"></i>
-              Cancel
+              Cancelar
             </button>
             <button type="submit" class="btn-primary">
               <i class="fas fa-${userModal.id ? 'save' : 'plus'}"></i>
@@ -3475,11 +3453,11 @@ const renderBrandsPage = () => {
       <table class="data-table">
         <thead>
           <tr>
-            <th>Brand</th>
-            <th>Display Name</th>
-            <th>Description</th>
+            <th>Línea</th>
+            <th>Nombre visible</th>
+            <th>Descripción</th>
             <th>Color</th>
-            <th>Actions</th>
+            <th>Acciones</th>
           </tr>
         </thead>
         <tbody>
@@ -3513,14 +3491,14 @@ const renderBrandsPage = () => {
                   <button 
                     onclick='openBrandModal(${JSON.stringify(brand).replace(/"/g, '&quot;')})'
                     class="icon-btn"
-                    title="Edit brand"
+                    title="Editar línea"
                   >
                     <i class="fas fa-edit"></i>
                   </button>
                   <button 
                     onclick="handleDeleteBrand(${brand.id})"
                     class="icon-btn danger"
-                    title="Delete brand"
+                    title="Borrar línea"
                   >
                     <i class="fas fa-trash"></i>
                   </button>
@@ -3554,12 +3532,12 @@ const renderCategoriesPage = () => {
       <table class="data-table">
         <thead>
           <tr>
-            <th>Icon</th>
-            <th>Name (EN)</th>
-            <th>Name (ES)</th>
-            <th>Description</th>
-            <th>Sort Order</th>
-            <th>Actions</th>
+            <th>Icono</th>
+            <th>Nombre (EN)</th>
+            <th>Nombre (ES)</th>
+            <th>Descripción</th>
+            <th>Orden</th>
+            <th>Acciones</th>
           </tr>
         </thead>
         <tbody>
@@ -3579,14 +3557,14 @@ const renderCategoriesPage = () => {
                   <button 
                     onclick='openMaterialTypeModal(${JSON.stringify(type).replace(/"/g, '&quot;')})'
                     class="icon-btn"
-                    title="Edit category"
+                    title="Editar categoría"
                   >
                     <i class="fas fa-edit"></i>
                   </button>
                   <button 
                     onclick="handleDeleteMaterialType(${type.id})"
                     class="icon-btn danger"
-                    title="Delete category"
+                    title="Borrar categoría"
                   >
                     <i class="fas fa-trash"></i>
                   </button>
@@ -3623,7 +3601,7 @@ const renderBrandModal = () => {
                 <label class="form-label">
                   <i class="fas fa-tag"></i>
                   Internal Name (ID) <span class="required">*</span>
-                  <small>Unique identifier (lowercase, no spaces)</small>
+                  <small>Identificador único (minúsculas, sin espacios)</small>
                 </label>
                 <input 
                   id="brand-name" 
@@ -3640,7 +3618,7 @@ const renderBrandModal = () => {
               <div class="form-group">
                 <label class="form-label">
                   <i class="fas fa-heading"></i>
-                  Display Name <span class="required">*</span>
+                  Nombre visible <span class="required">*</span>
                   <small>Public brand name</small>
                 </label>
                 <input 
@@ -3712,7 +3690,7 @@ const renderBrandModal = () => {
           <div class="modal-footer">
             <button type="button" onclick="closeBrandModal()" class="btn-secondary">
               <i class="fas fa-times"></i>
-              Cancel
+              Cancelar
             </button>
             <button type="submit" class="btn-primary">
               <i class="fas fa-${brandModal.id ? 'save' : 'plus'}"></i>
@@ -3747,17 +3725,17 @@ const renderMaterialTypeModal = () => {
           <div class="form-row">
             <div class="form-group">
               <label class="form-label">Display Name (English) *</label>
-              <input id="material-type-display-en" type="text" required value="${materialTypeModal.display_name_en || materialTypeModal.display_name || ''}" class="form-input" placeholder="Brand Books" />
+              <input id="material-type-display-en" type="text" required value="${materialTypeModal.display_name_en || materialTypeModal.display_name || ''}" class="form-input" placeholder="Guías de marca" />
             </div>
             
             <div class="form-group">
-              <label class="form-label">Display Name (Spanish)</label>
+              <label class="form-label">Nombre visible (español)</label>
               <input id="material-type-display-es" type="text" value="${materialTypeModal.display_name_es || materialTypeModal.display_name || ''}" class="form-input" placeholder="Guías de Marca" />
             </div>
           </div>
           
           <div class="form-group">
-            <label class="form-label">Description</label>
+            <label class="form-label">Descripción</label>
             <textarea id="material-type-description" rows="3" class="form-input" placeholder="Category description">${materialTypeModal.description || ''}</textarea>
           </div>
           
@@ -3772,13 +3750,13 @@ const renderMaterialTypeModal = () => {
             </div>
             
             <div class="form-group">
-              <label class="form-label">Sort Order</label>
+              <label class="form-label">Orden</label>
               <input id="material-type-sort-order" type="number" value="${materialTypeModal.sort_order || 999}" class="form-input" min="0" />
             </div>
           </div>
           
           <div class="modal-footer">
-            <button type="button" onclick="closeMaterialTypeModal()" class="btn-secondary">Cancel</button>
+            <button type="button" onclick="closeMaterialTypeModal()" class="btn-secondary">Cancelar</button>
             <button type="submit" class="btn-primary">
               <i class="fas fa-save"></i>
               ${materialTypeModal.id ? 'Update' : 'Create'} Category
@@ -3854,7 +3832,7 @@ const renderUserActivityDetails = () => {
   
   if (!selectedUser) {
     return `<div style="text-align: center; padding: 4rem 2rem;">
-      <p style="color: #718096;">User not found</p>
+      <p style="color: #718096;">Usuario no encontrado</p>
     </div>`
   }
   
@@ -3893,15 +3871,15 @@ const renderUserActivityDetails = () => {
     <!-- Summary Cards -->
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem;">
       <div style="background: white; padding: 1.5rem; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); border-left: 4px solid #667eea;">
-        <div style="font-size: 0.875rem; color: var(--gray-600); margin-bottom: 0.5rem;">Total Events</div>
+        <div style="font-size: 0.875rem; color: var(--gray-600); margin-bottom: 0.5rem;">Eventos</div>
         <div style="font-size: 2rem; font-weight: 700; color: var(--gray-900);">${userDetailHistory.length}</div>
       </div>
       <div style="background: white; padding: 1.5rem; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); border-left: 4px solid #667eea;">
-        <div style="font-size: 0.875rem; color: var(--gray-600); margin-bottom: 0.5rem;">Views</div>
+        <div style="font-size: 0.875rem; color: var(--gray-600); margin-bottom: 0.5rem;">Vistas</div>
         <div style="font-size: 2rem; font-weight: 700; color: var(--gray-900);">${selectedUser.views || 0}</div>
       </div>
       <div style="background: white; padding: 1.5rem; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); border-left: 4px solid #f5576c;">
-        <div style="font-size: 0.875rem; color: var(--gray-600); margin-bottom: 0.5rem;">Downloads</div>
+        <div style="font-size: 0.875rem; color: var(--gray-600); margin-bottom: 0.5rem;">Descargas</div>
         <div style="font-size: 2rem; font-weight: 700; color: var(--gray-900);">${selectedUser.downloads || 0}</div>
       </div>
       <div style="background: white; padding: 1.5rem; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); border-left: 4px solid #43e97b;">
@@ -3922,7 +3900,7 @@ const renderUserActivityDetails = () => {
       </h2>
       
       ${userDetailHistory.length === 0 ? `
-        <p style="text-align: center; color: #718096; padding: 2rem;">No activity recorded in this period</p>
+        <p style="text-align: center; color: #718096; padding: 2rem;">Sin actividad en este periodo</p>
       ` : `
         <div style="position: relative;">
           ${sortedDates.map(date => {
@@ -4252,10 +4230,10 @@ const renderAnalyticsPage = () => {
           class="btn-secondary"
           style="padding: 0.75rem 1rem; border: 1px solid #cbd5e0; border-radius: 8px; background: white;"
         >
-          <option value="7" ${selectedPeriod === 7 ? 'selected' : ''}>Last 7 days</option>
-          <option value="30" ${selectedPeriod === 30 ? 'selected' : ''}>Last 30 days</option>
-          <option value="90" ${selectedPeriod === 90 ? 'selected' : ''}>Last 90 days</option>
-          <option value="365" ${selectedPeriod === 365 ? 'selected' : ''}>Last 12 months</option>
+          <option value="7" ${selectedPeriod === 7 ? 'selected' : ''}>Últimos 7 días</option>
+          <option value="30" ${selectedPeriod === 30 ? 'selected' : ''}>Últimos 30 días</option>
+          <option value="90" ${selectedPeriod === 90 ? 'selected' : ''}>Últimos 90 días</option>
+          <option value="365" ${selectedPeriod === 365 ? 'selected' : ''}>Últimos 12 meses</option>
         </select>
       </div>
     </div>
@@ -4263,7 +4241,7 @@ const renderAnalyticsPage = () => {
     ${!stats ? `
       <div style="text-align: center; padding: 4rem 2rem;">
         <i class="fas fa-chart-line" style="font-size: 4rem; color: #cbd5e0; margin-bottom: 1rem;"></i>
-        <p style="color: #718096; font-size: 1.1rem; margin-bottom: 2rem;">Loading analytics data...</p>
+        <p style="color: #718096; font-size: 1.1rem; margin-bottom: 2rem;">Cargando la actividad…</p>
       </div>
     ` : `
       <!-- Stats Cards -->
@@ -4272,7 +4250,7 @@ const renderAnalyticsPage = () => {
           <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem;">
             <i class="fas fa-eye" style="font-size: 2rem; opacity: 0.9;"></i>
             <div>
-              <div style="font-size: 0.875rem; opacity: 0.9;">Total Views</div>
+              <div style="font-size: 0.875rem; opacity: 0.9;">Visualizaciones</div>
               <div style="font-size: 2rem; font-weight: 700;">${stats.total_views || 0}</div>
             </div>
           </div>
@@ -4282,7 +4260,7 @@ const renderAnalyticsPage = () => {
           <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem;">
             <i class="fas fa-download" style="font-size: 2rem; opacity: 0.9;"></i>
             <div>
-              <div style="font-size: 0.875rem; opacity: 0.9;">Total Downloads</div>
+              <div style="font-size: 0.875rem; opacity: 0.9;">Descargas</div>
               <div style="font-size: 2rem; font-weight: 700;">${stats.total_downloads || 0}</div>
             </div>
           </div>
@@ -4292,7 +4270,7 @@ const renderAnalyticsPage = () => {
           <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem;">
             <i class="fas fa-users" style="font-size: 2rem; opacity: 0.9;"></i>
             <div>
-              <div style="font-size: 0.875rem; opacity: 0.9;">Unique Users</div>
+              <div style="font-size: 0.875rem; opacity: 0.9;">Usuarios únicos</div>
               <div style="font-size: 2rem; font-weight: 700;">${stats.unique_users || 0}</div>
             </div>
           </div>
@@ -4302,7 +4280,7 @@ const renderAnalyticsPage = () => {
           <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem;">
             <i class="fas fa-images" style="font-size: 2rem; opacity: 0.9;"></i>
             <div>
-              <div style="font-size: 0.875rem; opacity: 0.9;">Assets Accessed</div>
+              <div style="font-size: 0.875rem; opacity: 0.9;">Materiales con actividad</div>
               <div style="font-size: 2rem; font-weight: 700;">${stats.assets_accessed || 0}</div>
             </div>
           </div>
@@ -4313,23 +4291,23 @@ const renderAnalyticsPage = () => {
       <div style="background: white; border-radius: 12px; padding: 1.5rem; margin-bottom: 2rem; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
         <h2 style="font-size: 1.25rem; font-weight: 600; margin-bottom: 1rem; color: #1a202c;">
           <i class="fas fa-trophy" style="color: #f59e0b;"></i>
-          Top 10 Most Viewed Assets
+          Los 10 materiales más vistos
         </h2>
         ${topAssets.length === 0 ? `
-          <p style="text-align: center; color: #718096; padding: 2rem;">No data available</p>
+          <p style="text-align: center; color: #718096; padding: 2rem;">Sin datos</p>
         ` : `
           <div style="overflow-x: auto;">
             <table class="data-table">
               <thead>
                 <tr>
                   <th style="width: 50px;">#</th>
-                  <th>Asset Title</th>
-                  <th>Brand</th>
+                  <th>Material</th>
+                  <th>Línea</th>
                   <th style="width: 120px; text-align: center;">
-                    <i class="fas fa-eye"></i> Views
+                    <i class="fas fa-eye"></i> Vistas
                   </th>
                   <th style="width: 120px; text-align: center;">
-                    <i class="fas fa-download"></i> Downloads
+                    <i class="fas fa-download"></i> Descargas
                   </th>
                 </tr>
               </thead>
@@ -4369,7 +4347,7 @@ const renderAnalyticsPage = () => {
           </span>
         </div>
         ${!state.analyticsData.usersHistory || state.analyticsData.usersHistory.length === 0 ? `
-          <p style="text-align: center; color: #718096; padding: 2rem;">No detailed activity data available</p>
+          <p style="text-align: center; color: #718096; padding: 2rem;">Sin detalle de actividad</p>
         ` : `
           <div style="overflow-x: auto;">
             ${state.analyticsData.usersHistory.map(user => {
@@ -4390,11 +4368,11 @@ const renderAnalyticsPage = () => {
                     </div>
                     <div style="display: flex; align-items: center; gap: 2rem;">
                       <div style="text-align: center;">
-                        <div style="font-size: 0.75rem; color: #718096; text-transform: uppercase;">Views</div>
+                        <div style="font-size: 0.75rem; color: #718096; text-transform: uppercase;">Vistas</div>
                         <div style="font-size: 1.25rem; font-weight: 700; color: #667eea;">${user.views || 0}</div>
                       </div>
                       <div style="text-align: center;">
-                        <div style="font-size: 0.75rem; color: #718096; text-transform: uppercase;">Downloads</div>
+                        <div style="font-size: 0.75rem; color: #718096; text-transform: uppercase;">Descargas</div>
                         <div style="font-size: 1.25rem; font-weight: 700; color: #f5576c;">${user.downloads || 0}</div>
                       </div>
                       <div style="text-align: center;">
@@ -4412,11 +4390,11 @@ const renderAnalyticsPage = () => {
                         <table class="data-table">
                           <thead>
                             <tr>
-                              <th style="width: 140px;">Date & Time</th>
+                              <th style="width: 140px;">Fecha y hora</th>
                               <th style="width: 100px; text-align: center;">Action</th>
-                              <th>Asset</th>
-                              <th>Brand</th>
-                              <th>Type</th>
+                              <th>Material</th>
+                              <th>Línea</th>
+                              <th>Tipo</th>
                               <th style="width: 150px;">IP Address</th>
                             </tr>
                           </thead>
@@ -4453,12 +4431,12 @@ const renderAnalyticsPage = () => {
                         </table>
                         
                         <div style="margin-top: 1rem; padding: 1rem; background: #f7fafc; border-radius: 6px; font-size: 0.875rem; color: #4a5568;">
-                          <strong>Total Events:</strong> ${user.events.length} | 
-                          <strong>Views:</strong> ${user.events.filter(e => e.event_type === 'view').length} | 
-                          <strong>Downloads:</strong> ${user.events.filter(e => e.event_type === 'download').length}
+                          <strong>Eventos:</strong> ${user.events.length} | 
+                          <strong>Vistas:</strong> ${user.events.filter(e => e.event_type === 'view').length} | 
+                          <strong>Descargas:</strong> ${user.events.filter(e => e.event_type === 'download').length}
                         </div>
                       ` : `
-                        <p style="text-align: center; color: #718096; padding: 2rem;">No events recorded for this user</p>
+                        <p style="text-align: center; color: #718096; padding: 2rem;">Sin actividad de este usuario</p>
                       `}
                     </div>
                   ` : ''}
@@ -4476,18 +4454,18 @@ const renderAnalyticsPage = () => {
           Activity by Brand
         </h2>
         ${brandActivity.length === 0 ? `
-          <p style="text-align: center; color: #718096; padding: 2rem;">No brand activity data</p>
+          <p style="text-align: center; color: #718096; padding: 2rem;">Sin actividad por línea</p>
         ` : `
           <div style="overflow-x: auto;">
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Brand</th>
+                  <th>Línea</th>
                   <th style="width: 150px; text-align: center;">
-                    <i class="fas fa-eye"></i> Views
+                    <i class="fas fa-eye"></i> Vistas
                   </th>
                   <th style="width: 150px; text-align: center;">
-                    <i class="fas fa-download"></i> Downloads
+                    <i class="fas fa-download"></i> Descargas
                   </th>
                   <th style="width: 150px; text-align: center;">Conversion Rate</th>
                 </tr>
@@ -4526,23 +4504,23 @@ const renderAnalyticsPage = () => {
           </span>
         </h2>
         ${allAssets.length === 0 ? `
-          <p style="text-align: center; color: #718096; padding: 2rem;">No assets data</p>
+          <p style="text-align: center; color: #718096; padding: 2rem;">Sin datos de materiales</p>
         ` : `
           <div style="overflow-x: auto;">
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Asset</th>
-                  <th>Brand</th>
-                  <th>Material Type</th>
+                  <th>Material</th>
+                  <th>Línea</th>
+                  <th>Categoría</th>
                   <th style="width: 100px; text-align: center;">
-                    <i class="fas fa-eye"></i> Views
+                    <i class="fas fa-eye"></i> Vistas
                   </th>
                   <th style="width: 100px; text-align: center;">
-                    <i class="fas fa-download"></i> Downloads
+                    <i class="fas fa-download"></i> Descargas
                   </th>
                   <th style="width: 100px; text-align: center;">Rate</th>
-                  <th style="width: 150px;">Last Activity</th>
+                  <th style="width: 150px;">Última actividad</th>
                 </tr>
               </thead>
               <tbody>
@@ -4821,10 +4799,10 @@ const render = () => {
   
   switch (state.currentPage) {
     case 'dashboard':
-      pageContent = renderDashboard()
+      pageContent = window.BCAdmin?.home ? BCAdmin.renderPage('dashboard') : renderDashboard()
       break
     case 'assets':
-      pageContent = renderAssetsPage()
+      pageContent = window.BCAdmin?.lib ? BCAdmin.renderPage('assets') : renderAssetsPage()
       break
     case 'instructions':
       pageContent = renderInstructionsPage()
@@ -4875,7 +4853,7 @@ const render = () => {
       <div class="loading-overlay">
         <div class="loading-spinner">
           <div class="spinner"></div>
-          <p style="color: var(--gray-700); font-weight: 500;">Loading...</p>
+          <p style="color: var(--gray-700); font-weight: 500;">Cargando…</p>
         </div>
       </div>
     ` : ''}
@@ -4955,7 +4933,7 @@ const copyAssetLink = (assetId) => {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(assetUrl)
       .then(() => {
-        showNotification('✅ Link copied to clipboard!', 'success')
+        showNotification('Enlace copiado', 'success')
       })
       .catch(() => {
         // Fallback
@@ -4973,7 +4951,7 @@ const copyBrandLink = (brandName) => {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(brandUrl)
       .then(() => {
-        showNotification('✅ Brand link copied to clipboard!', 'success')
+        showNotification('Enlace de la línea copiado', 'success')
       })
       .catch(() => {
         // Fallback
@@ -5008,7 +4986,7 @@ const fallbackCopy = (text) => {
   
   try {
     document.execCommand('copy')
-    showNotification('✅ Link copied to clipboard!', 'success')
+    showNotification('Enlace copiado', 'success')
   } catch (err) {
     showNotification('❌ Failed to copy link', 'error')
   }
