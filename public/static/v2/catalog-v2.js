@@ -2537,7 +2537,7 @@ function renderGrid() {
     const otherFilters = activeFilterEntries().length > 0 || state.newOnly || state.favoritesOnly || state.downloadsOnly
     const hasFilters = otherFilters || state.searchQuery
     const suggestion = state.searchQuery ? correctedQuery(state.searchTokens) : null
-    const similar = state.searchQuery && !suggestion && !otherFilters ? similarAssets(state.searchTokens) : []
+    const similar = state.searchQuery && !otherFilters ? similarAssets(state.searchTokens) : []
     const message = state.favoritesOnly && favoriteCount() === 0
       ? escapeHtml(t('noFavsYet'))
       : state.downloadsOnly && downloadedIds().size === 0

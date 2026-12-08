@@ -184,7 +184,7 @@
   Home.zonePanel = function (zone) {
     const asleep = zone.asleep || []
     const unseen = zone.unseen || []
-    const scoped = state.currentUser?.scope === 'zone' || (zone.zone && zone.zone.length)
+    const scoped = !!(zone.zone && zone.zone.length)
     const canInvite = has('users.manage')
     const canViewAs = has('users.view_as')
     const who = (p) => `${esc(p.name)}${p.distributor ? ` <small>· ${esc(p.distributor)}</small>` : ''}`

@@ -375,3 +375,10 @@ td .ux-badge { vertical-align: middle; }
   input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; }
   .bc-checks-grid label, .bc-inline-check { min-height: 44px; display: flex; align-items: center; gap: .5rem; }
 }
+.bc-zone-glance { margin: 0 0 1rem; }
+.bc-zone-glance .ux-panel--zone { grid-column: auto; }
+@media (pointer: coarse) {
+  .ad-icon-btn, .ux-search-trigger { min-width: 44px; min-height: 44px; }
+  .sidebar-link, .ad-header__link, .ad-header__brand { min-height: 44px; display: inline-flex; align-items: center; }
+  .sidebar-link { display: flex; }
+}

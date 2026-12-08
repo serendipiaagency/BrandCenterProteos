@@ -606,7 +606,7 @@
     render() {
       if (!this.data) {
         this.load()
-        return `<div class="bc-page"><h1 class="ad-page-title">Métricas por zona</h1><p class="bc-muted">Calculando…</p></div>`
+        return `<div class="bc-page"><h1 class="ad-page-title">Métricas por zona</h1><div class="bc-kpis" aria-busy="true" aria-label="Calculando">${'<div class="bc-kpi"><span class="ux-skel ux-skel--title"></span><span class="ux-skel ux-skel--short"></span></div>'.repeat(5)}</div><section class="ux-panel ux-skel-panel"><span class="ux-skel ux-skel--title"></span><span class="ux-skel"></span><span class="ux-skel"></span></section></div>`
       }
       const d = this.data
       const zoneLabel = d.zone ? d.zone.map((c) => People.countryName(c)).join(', ') : 'Toda la organización'
@@ -639,6 +639,7 @@
             ${kpi(d.summary.downloads, 'descargas')}
             ${kpi(d.summary.views, 'materiales vistos')}
           </div>
+          ${window.BCAdmin?.home?.zonePanel ? `<div class="bc-zone-glance">${BCAdmin.home.zonePanel(d)}</div>` : ''}
           <section class="bc-card"><h2 class="bc-card__title">Actividad diaria</h2><div class="bc-chart"><canvas id="bc-zone-chart" aria-label="Actividad diaria"></canvas></div></section>
           <div class="bc-two">
             <section class="bc-card"><h2 class="bc-card__title">Más descargados</h2>${top(d.topDownloads)}</section>
