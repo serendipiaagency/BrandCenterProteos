@@ -96,26 +96,25 @@ const hideLoading = () => {
   render()
 }
 
+// Toast at the bottom centre (same style as the catalogue), announced to
+// screen readers. Errors stay a little longer.
 const showNotification = (message, type = 'success') => {
-  const notification = document.createElement('div')
-  notification.style.cssText = `
-    position: fixed;
-    top: 20px;
-    right: 20px;
-    padding: 1rem 1.5rem;
-    background: ${type === 'success' ? '#10b981' : '#ef4444'};
-    color: white;
-    border-radius: 8px;
-    box-shadow: 0 10px 40px rgba(0,0,0,0.2);
-    z-index: 1000;
-    font-weight: 500;
-  `
-  notification.textContent = message
-  document.body.appendChild(notification)
-  
-  setTimeout(() => {
-    notification.remove()
-  }, 3000)
+  let host = document.getElementById('ux-toasts')
+  if (!host) {
+    host = document.createElement('div')
+    host.id = 'ux-toasts'
+    host.className = 'ux-toasts'
+    host.setAttribute('role', 'status')
+    host.setAttribute('aria-live', 'polite')
+    document.body.appendChild(host)
+  }
+  const toast = document.createElement('div')
+  toast.className = `ux-toast ux-toast--${type === 'error' ? 'error' : 'ok'}`
+  toast.innerHTML = `<i class="fas ${type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'}" aria-hidden="true"></i><span></span>`
+  toast.querySelector('span').textContent = String(message).replace(/^[✅❌⚠️\s]+/u, '')
+  host.appendChild(toast)
+  setTimeout(() => toast.classList.add('is-leaving'), type === 'error' ? 5200 : 2800)
+  setTimeout(() => toast.remove(), type === 'error' ? 5600 : 3200)
 }
 
 const formatDate = (dateString) => {
@@ -174,9 +173,15 @@ const api = {
     return response.data
   },
   
-  async getSession(userId) {
-    const response = await axios.get(`/api/auth/session?userId=${userId}`)
+  // The session lives in an HttpOnly cookie set by /api/auth/login, so the
+  // server always knows who is calling — no user id is sent from here.
+  async getSession() {
+    const response = await axios.get('/api/auth/session')
     return response.data
+  },
+
+  async logout() {
+    await axios.post('/api/auth/logout')
   },
   
   async getLabels() {
@@ -222,10 +227,6 @@ const api = {
     if (filters.search) url += `search=${encodeURIComponent(filters.search)}&`
     if (filters.file_type) url += `file_type=${encodeURIComponent(filters.file_type)}&`
 
-    // Add userId for brand permissions filtering
-    if (state.currentUser) {
-      url += `userId=${state.currentUser.id}&`
-    }
     
     // Add cache-busting timestamp to force fresh data
     url += `_t=${Date.now()}&`
@@ -371,7 +372,7 @@ const api = {
   },
   
   async getUsers() {
-    const response = await axios.get(`/api/users?currentUserId=${state.currentUser.id}`)
+    const response = await axios.get('/api/users')
     return response.data.users
   },
   
@@ -400,24 +401,18 @@ const api = {
     return response.data
   },
   
-  async getUserPassword(userId) {
-    const currentUserId = state.currentUser?.id
-    const response = await axios.get(`/api/users/${userId}/password?currentUserId=${currentUserId}`)
+  async updateUserPassword(userId, newPassword) {
+    const response = await axios.put(`/api/users/${userId}/password`, { newPassword })
     return response.data
   },
-  
-  async updateUserPassword(userId, newPassword) {
-    const currentUserId = state.currentUser?.id
-    const response = await axios.put(`/api/users/${userId}/password`, { 
-      newPassword: newPassword,
-      currentUserId: currentUserId 
-    })
+
+  async generateUserPassword(userId) {
+    const response = await axios.post(`/api/users/${userId}/reset-password`)
     return response.data
   },
   
   async syncUsersToMailchimp(offset = 0, limit = 40) {
-    const currentUserId = state.currentUser?.id
-    const response = await axios.post(`/api/users/sync-mailchimp?currentUserId=${currentUserId}&offset=${offset}&limit=${limit}`)
+    const response = await axios.post(`/api/users/sync-mailchimp?offset=${offset}&limit=${limit}`)
     return response.data
   },
   
@@ -527,26 +522,26 @@ const handleLogin = async (e) => {
     
     if (result.success) {
       state.currentUser = result.user
-      localStorage.setItem('userId', result.user.id)
+      localStorage.removeItem('userId') // pre-v2 key, no longer used
       
       // Check if there's a redirect parameter in the URL
       const urlParams = new URLSearchParams(window.location.search)
       const redirectUrl = urlParams.get('redirect')
       
-      if (redirectUrl) {
-        // Redirect to the specified URL and stop execution
+      // Same-site paths only, so ?redirect= can't send an admin off-site.
+      if (redirectUrl && redirectUrl.startsWith('/') && !redirectUrl.startsWith('//')) {
         window.location.href = redirectUrl
         return // IMPORTANT: Stop here, don't continue
       } else {
-        // Default: go to dashboard
-        state.currentPage = 'dashboard'
+        // Default: the role's home page (area managers: their metrics)
+        state.currentPage = window.BCAdmin?.homePage?.() || 'dashboard'
         await loadInitialData()
-        showNotification('Welcome back!', 'success')
+        showNotification('Hola de nuevo', 'success')
       }
     }
   } catch (error) {
     console.error('Login error:', error)
-    showNotification('Invalid credentials', 'error')
+    showNotification('Email o contraseña incorrectos', 'error')
   } finally {
     // Only hide loading if we're not redirecting
     const urlParams = new URLSearchParams(window.location.search)
@@ -557,7 +552,8 @@ const handleLogin = async (e) => {
   }
 }
 
-const handleLogout = () => {
+const handleLogout = async () => {
+  try { await api.logout() } catch (e) { /* the cookie expires anyway */ }
   state.currentUser = null
   state.currentPage = 'login'
   localStorage.removeItem('userId')
@@ -651,18 +647,15 @@ const handleResetPassword = async (e) => {
 }
 
 const checkAuth = async () => {
-  const userId = localStorage.getItem('userId')
-  
-  if (userId) {
-    try {
-      const result = await api.getSession(userId)
-      state.currentUser = result.user
-      state.currentPage = 'dashboard'
-      await loadInitialData()
-    } catch (error) {
-      console.error('Auth check failed:', error)
-      localStorage.removeItem('userId')
-    }
+  localStorage.removeItem('userId') // pre-v2 key, no longer trusted
+  try {
+    const result = await api.getSession()
+    state.currentUser = result.user
+    state.currentPage = window.BCAdmin?.homePage?.() || 'dashboard'
+    await loadInitialData()
+  } catch (error) {
+    // 401 = not signed in (or session expired): show the login page.
+    state.currentUser = null
   }
 }
 
@@ -685,7 +678,9 @@ const loadInitialData = async () => {
     
     // Filter brands based on user's brands_access
     // Admin and marketing see all brands, others see only assigned brands
-    if (state.currentUser.role === 'admin' || state.currentUser.role === 'marketing') {
+    // Whoever sees the whole catalogue or assigns lines to users needs them all.
+    const perms = state.currentUser.permissions || []
+    if (state.currentUser.role === 'admin' || state.currentUser.role === 'marketing' || perms.includes('catalog.all') || perms.includes('users.manage')) {
       state.brands = brands
     } else {
       const userBrandsAccess = state.currentUser.brands_access || []
@@ -700,11 +695,11 @@ const loadInitialData = async () => {
     
     state.materialTypes = materialTypes
     
-    // Load all assets by default (no filters)
-    await loadAssets()
+    // Load all assets by default (no filters) — only for roles with a library
+    if (perms.includes('assets.manage') || perms.includes('catalog.all') || !perms.length) await loadAssets()
   } catch (error) {
     console.error('Error loading data:', error)
-    showNotification('Error loading data', 'error')
+    showNotification('No se pudieron cargar los datos', 'error')
   } finally {
     hideLoading()
   }
@@ -768,7 +763,7 @@ const loadAssets = async () => {
     render()
   } catch (error) {
     console.error('Error loading assets:', error)
-    showNotification('Error loading assets', 'error')
+    showNotification('No se pudieron cargar los materiales', 'error')
   }
 }
 
@@ -816,7 +811,7 @@ const loadUsers = async () => {
     render()
   } catch (error) {
     console.error('Error loading users:', error)
-    showNotification('Error loading users', 'error')
+    showNotification('No se pudieron cargar los usuarios', 'error')
   }
 }
 
@@ -844,7 +839,7 @@ const loadAnalytics = async () => {
     render()
   } catch (error) {
     console.error('Error loading analytics:', error)
-    showNotification('Error loading analytics', 'error')
+    showNotification('No se pudo cargar la actividad', 'error')
   } finally {
     hideLoading()
   }
@@ -873,7 +868,7 @@ const loadUserDetailHistory = async (userId) => {
     render()
   } catch (error) {
     console.error('Error loading user history:', error)
-    showNotification('Error loading user history', 'error')
+    showNotification('No se pudo cargar el historial', 'error')
   } finally {
     hideLoading()
   }
@@ -1070,10 +1065,9 @@ const toggleUserHistory = (userId) => {
 
 const navigateTo = (page) => {
   state.currentPage = page
+  window.BCAdmin?.onNavigate(page)
   
-  if (page === 'users' && state.users.length === 0) {
-    loadUsers()
-  } else if (page === 'analytics') {
+  if (page === 'analytics') {
     loadAnalytics()
   } else if (page === 'reports') {
     loadReports()
@@ -1114,7 +1108,7 @@ const closeUploadModal = () => {
 
 const openBulkEditModal = () => {
   if (state.selectedAssets.length === 0) {
-    showNotification('Please select at least one asset', 'error')
+    showNotification('Selecciona al menos un material', 'error')
     return
   }
   bulkEditModalOpen = true
@@ -1147,7 +1141,7 @@ const handleBulkEdit = async (e) => {
       const brandIds = selectedOptions.map(option => parseInt(option.value)).filter(id => id && !isNaN(id))
       
       if (brandIds.length === 0) {
-        showNotification('Please select at least one brand', 'error')
+        showNotification('Elige al menos una línea', 'error')
         hideLoading()
         return
       }
@@ -1174,7 +1168,7 @@ const handleBulkEdit = async (e) => {
       state.assets = await api.getAssets({})
       render()
       
-      showNotification(`Successfully updated ${response.updated} asset(s)`, 'success')
+      showNotification(`${response.updated} material(es) actualizado(s)`, 'success')
       
     } else if (operation === 'add_brands') {
       // Add brands to existing ones
@@ -1183,7 +1177,7 @@ const handleBulkEdit = async (e) => {
       const brandIds = selectedOptions.map(option => parseInt(option.value)).filter(id => id && !isNaN(id))
       
       if (brandIds.length === 0) {
-        showNotification('Please select at least one brand', 'error')
+        showNotification('Elige al menos una línea', 'error')
         hideLoading()
         return
       }
@@ -1200,7 +1194,7 @@ const handleBulkEdit = async (e) => {
       state.assets = await api.getAssets({})
       render()
       
-      showNotification(`Successfully updated ${response.updated} asset(s)`, 'success')
+      showNotification(`${response.updated} material(es) actualizado(s)`, 'success')
       
     } else if (operation === 'remove_brands') {
       // Remove brands from assets
@@ -1209,7 +1203,7 @@ const handleBulkEdit = async (e) => {
       const brandIds = selectedOptions.map(option => parseInt(option.value)).filter(id => id && !isNaN(id))
       
       if (brandIds.length === 0) {
-        showNotification('Please select at least one brand', 'error')
+        showNotification('Elige al menos una línea', 'error')
         hideLoading()
         return
       }
@@ -1226,12 +1220,12 @@ const handleBulkEdit = async (e) => {
       state.assets = await api.getAssets({})
       render()
       
-      showNotification(`Successfully updated ${response.updated} asset(s)`, 'success')
+      showNotification(`${response.updated} material(es) actualizado(s)`, 'success')
     }
     
   } catch (error) {
     console.error('❌ Error in bulk edit:', error)
-    showNotification('Error updating assets', 'error')
+    showNotification('No se pudieron actualizar los materiales', 'error')
   } finally {
     hideLoading()
   }
@@ -1344,7 +1338,7 @@ const handleAssetUpdate = async (e) => {
     const hasUndefined = Object.entries(updateData).some(([key, value]) => value === undefined)
     if (hasUndefined) {
       console.error('❌ CRITICAL: Update data contains undefined values!', updateData)
-      showNotification('Error: Invalid form data', 'error')
+      showNotification('Revisa los datos del formulario', 'error')
       hideLoading()
       return
     }
@@ -1388,7 +1382,7 @@ const handleAssetUpdate = async (e) => {
     render()
     
     // Show success message immediately
-    showNotification('Asset updated successfully!', 'success')
+    showNotification('Material guardado', 'success')
     
     // Background: reload from server to sync with DB (after a delay)
     setTimeout(async () => {
@@ -1406,7 +1400,7 @@ const handleAssetUpdate = async (e) => {
   } catch (error) {
     console.error('❌ Asset update error:', error)
     console.error('Error details:', error.response ? error.response.data : error.message)
-    showNotification('Error updating asset: ' + (error.response?.data?.message || error.message), 'error')
+    showNotification('No se pudo guardar el material: ' + (error.response?.data?.message || error.message), 'error')
   } finally {
     hideLoading()
   }
@@ -1419,7 +1413,7 @@ const handleFileUpload = async (e) => {
   const file = fileInput.files[0]
   
   if (!file) {
-    showNotification('Please select a file', 'error')
+    showNotification('Elige un archivo', 'error')
     return
   }
   
@@ -1436,6 +1430,29 @@ const handleFileUpload = async (e) => {
     return
   }
   
+  // Read the form BEFORE showLoading(): it re-renders the page and the
+  // modal, which would reset every field to its default.
+  // Get form values
+  // Get selected brands (checkboxes)
+  const brandIds = Array.from(document.querySelectorAll('input[name="upload_brand_checkbox"]:checked'))
+    .map(el => parseInt(el.value)).filter(id => id && !isNaN(id))
+
+  // Default to pbserum (ID: 2) if nothing selected
+  if (brandIds.length === 0) {
+    brandIds.push(2)
+  }
+  
+  const subBrandValue = $('#upload-subbrand') ? $('#upload-subbrand').value : null
+  const materialTypeValue = $('#upload-material-type').value
+  const regionValue = $('#upload-region').value
+  const countryValue = $('#upload-country').value
+  const regulatoryValue = $('#upload-regulatory').value
+  const languageValue = $('#upload-language').value
+  
+  const formTitle = $('#upload-title').value
+  const formDescription = $('#upload-description').value
+  window.__bcUploadFile = file // for the automatic thumbnail (admin-tools.js)
+
   try {
     showLoading()
     
@@ -1479,29 +1496,12 @@ const handleFileUpload = async (e) => {
       progressElement.remove()
     }
     
-    // Get form values
-    // Get selected brands (checkboxes)
-    const brandIds = Array.from(document.querySelectorAll('input[name="upload_brand_checkbox"]:checked'))
-      .map(el => parseInt(el.value)).filter(id => id && !isNaN(id))
-
-    // Default to pbserum (ID: 2) if nothing selected
-    if (brandIds.length === 0) {
-      brandIds.push(2)
-    }
-    
-    const subBrandValue = $('#upload-subbrand') ? $('#upload-subbrand').value : null
-    const materialTypeValue = $('#upload-material-type').value
-    const regionValue = $('#upload-region').value
-    const countryValue = $('#upload-country').value
-    const regulatoryValue = $('#upload-regulatory').value
-    const languageValue = $('#upload-language').value
-    
     // Create asset record with sanitized data
     const assetData = {
       filename: uploadResult.filename,
       original_filename: file.name,
-      title: $('#upload-title').value || file.name,
-      description: $('#upload-description').value || null,
+      title: formTitle || file.name,
+      description: formDescription || null,
       file_type: uploadResult.fileType,
       file_size: uploadResult.fileSize,
       file_url: uploadResult.fileUrl,
@@ -1559,7 +1559,7 @@ const handleFileUpload = async (e) => {
     }
     
     // Show success message AFTER reload
-    showNotification('File uploaded successfully!', 'success')
+    showNotification('Material subido', 'success')
   } catch (error) {
     console.error('Upload error:', error)
     const detail = error?.response?.data?.error || error?.response?.data?.message || error?.message || 'Error desconocido'
@@ -1664,10 +1664,10 @@ const exportUsersToExcel = async () => {
     document.body.removeChild(link)
     window.URL.revokeObjectURL(url)
     
-    showNotification('Users exported successfully!', 'success')
+    showNotification('Usuarios exportados', 'success')
   } catch (error) {
     console.error('Error exporting users:', error)
-    showNotification('Error exporting users', 'error')
+    showNotification('No se pudieron exportar los usuarios', 'error')
   } finally {
     hideLoading()
   }
@@ -1748,24 +1748,39 @@ const syncUsersToMailchimp = async () => {
   } catch (error) {
     console.error('Error syncing to Mailchimp:', error)
     const errorMessage = error.response?.data?.details || error.response?.data?.error || error.message
-    showNotification(`Error syncing to Mailchimp: ${errorMessage}`, 'error')
+    showNotification(`Error al sincronizar con Mailchimp: ${errorMessage}`, 'error')
   } finally {
     hideLoading()
   }
 }
 
-const openPasswordModal = async (userId) => {
+// Passwords are stored encrypted, so they can't be shown: the admin sets a
+// new one or generates one, which is shown once to pass on to the user.
+const openPasswordModal = (userId) => {
+  const user = (state.users || []).find(u => u.id === userId)
+  passwordModal = { userId, userName: user?.name || user?.email || '', generated: null }
+  render()
+}
+
+const handleGeneratePassword = async () => {
+  if (!confirm('¿Generar una contraseña nueva? La actual dejará de funcionar.')) return
   try {
-    const result = await api.getUserPassword(userId)
-    passwordModal = {
-      userId,
-      currentPassword: result.password
-    }
+    showLoading()
+    const result = await api.generateUserPassword(passwordModal.userId)
+    passwordModal = { ...passwordModal, generated: result.newPassword }
     render()
   } catch (error) {
-    console.error('Error loading password:', error)
-    showNotification('Error loading password', 'error')
+    showNotification('No se pudo generar la contraseña', 'error')
+  } finally {
+    hideLoading()
   }
+}
+
+const copyGeneratedPassword = () => {
+  if (!passwordModal?.generated) return
+  navigator.clipboard?.writeText(passwordModal.generated)
+    .then(() => showNotification('Contraseña copiada', 'success'))
+    .catch(() => {})
 }
 
 const closePasswordModal = () => {
@@ -1781,11 +1796,11 @@ const handlePasswordChange = async (e) => {
   try {
     showLoading()
     await api.updateUserPassword(passwordModal.userId, newPassword)
-    showNotification('Password updated successfully!', 'success')
+    showNotification('Contraseña actualizada', 'success')
     closePasswordModal()
   } catch (error) {
     console.error('Password update error:', error)
-    showNotification('Error updating password', 'error')
+    showNotification(error.response?.data?.error || 'No se pudo actualizar la contraseña', 'error')
   } finally {
     hideLoading()
   }
@@ -1815,17 +1830,17 @@ const handleUserSubmit = async (e) => {
     
     if (userModal.id) {
       await api.updateUser(userModal.id, userData)
-      showNotification('User updated successfully!', 'success')
+      showNotification('Usuario guardado', 'success')
     } else {
       await api.createUser(userData)
-      showNotification('User created successfully!', 'success')
+      showNotification('Usuario creado', 'success')
     }
     
     closeUserModal()
     await loadUsers()
   } catch (error) {
     console.error('User save error:', error)
-    showNotification('Error saving user', 'error')
+    showNotification('No se pudo guardar el usuario', 'error')
   } finally {
     hideLoading()
   }
@@ -1883,11 +1898,11 @@ const handleDeleteAsset = async (assetId) => {
   try {
     showLoading()
     await api.deleteAsset(assetId)
-    showNotification('Asset deleted successfully!', 'success')
+    showNotification('Material borrado', 'success')
     await loadAssets()
   } catch (error) {
     console.error('Delete error:', error)
-    showNotification('Error deleting asset', 'error')
+    showNotification('No se pudo borrar el material', 'error')
   } finally {
     hideLoading()
   }
@@ -1931,17 +1946,17 @@ const handleBrandSubmit = async (e) => {
     
     if (brandModal.id) {
       await api.updateBrand(brandModal.id, brandData)
-      showNotification('Brand updated successfully!', 'success')
+      showNotification('Línea guardada', 'success')
     } else {
       await api.createBrand(brandData)
-      showNotification('Brand created successfully!', 'success')
+      showNotification('Línea creada', 'success')
     }
     
     closeBrandModal()
     await loadInitialData()
   } catch (error) {
     console.error('Brand save error:', error)
-    showNotification('Error saving brand', 'error')
+    showNotification('No se pudo guardar la línea', 'error')
   } finally {
     hideLoading()
   }
@@ -1953,11 +1968,11 @@ const handleDeleteBrand = async (brandId) => {
   try {
     showLoading()
     await api.deleteBrand(brandId)
-    showNotification('Brand deleted successfully!', 'success')
+    showNotification('Línea borrada', 'success')
     await loadInitialData()
   } catch (error) {
     console.error('Delete error:', error)
-    showNotification('Error deleting brand', 'error')
+    showNotification('No se pudo borrar la línea', 'error')
   } finally {
     hideLoading()
   }
@@ -2003,17 +2018,17 @@ const handleMaterialTypeSubmit = async (e) => {
     
     if (materialTypeModal.id) {
       await api.updateMaterialType(materialTypeModal.id, materialTypeData)
-      showNotification('Material type updated successfully!', 'success')
+      showNotification('Categoría guardada', 'success')
     } else {
       await api.createMaterialType(materialTypeData)
-      showNotification('Material type created successfully!', 'success')
+      showNotification('Categoría creada', 'success')
     }
     
     closeMaterialTypeModal()
     await loadInitialData()
   } catch (error) {
     console.error('Material type save error:', error)
-    showNotification('Error saving material type', 'error')
+    showNotification('No se pudo guardar la categoría', 'error')
   } finally {
     hideLoading()
   }
@@ -2025,11 +2040,11 @@ const handleDeleteMaterialType = async (typeId) => {
   try {
     showLoading()
     await api.deleteMaterialType(typeId)
-    showNotification('Material type deleted successfully!', 'success')
+    showNotification('Categoría borrada', 'success')
     await loadInitialData()
   } catch (error) {
     console.error('Delete error:', error)
-    showNotification('Error deleting material type', 'error')
+    showNotification('No se pudo borrar la categoría', 'error')
   } finally {
     hideLoading()
   }
@@ -2041,87 +2056,91 @@ const handleDeleteMaterialType = async (typeId) => {
 // RENDERING FUNCTIONS
 // ============================================
 
+// ---- v2 shell helpers ----
+const adEscape = (value) => String(value == null ? '' : value)
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;')
+
+const AD_ROLE_LABELS = { admin: 'Administrador', marketing: 'Marketing', distributor: 'Distribuidor', agency: 'Agencia', area_manager: 'Area manager' }
+
+const adInitials = (name) => String(name || '?')
+  .trim()
+  .split(/\s+/)
+  .slice(0, 2)
+  .map((part) => part.charAt(0).toUpperCase())
+  .join('') || '?'
+
 const renderLoginPage = () => {
   return `
-    <div class="login-page">
-      <div class="login-container">
-        <div class="login-card">
-          <div class="login-header">
-            <div class="login-logo-placeholder" style="text-align: center; margin-bottom: 1.5rem;">
-              <i class="fas fa-cube" style="font-size: 4rem; color: #0066cc;"></i>
-            </div>
-            <h1 class="login-title">BRAND CENTER</h1>
-            <p class="login-subtitle">Proteos Biotech Asset Management</p>
+    <div class="ad-login">
+      <div class="ad-login__card">
+        <div class="ad-login__brand">
+          <img src="/static/v2/brand/pbserum-logo.svg" alt="PBSerum" class="bc-wordmark" width="140" height="25" />
+          <div>
+            <span class="ad-login__name">Brand Center</span>
+            <span class="ad-login__area">Panel de administración</span>
           </div>
-          
-          <form onsubmit="handleLogin(event)">
-            <div class="form-group">
-              <label class="form-label">Email</label>
-              <input 
-                id="login-email" 
-                type="email" 
-                required
-                value="admin@proteos.com"
-                class="form-input"
-                placeholder="your@email.com"
-              />
-            </div>
-            
-            <div class="form-group">
-              <label class="form-label">Password</label>
-              <input 
-                id="login-password" 
-                type="password" 
-                required
-                value="admin123"
-                class="form-input"
-                placeholder="••••••••"
-              />
-            </div>
-            
-            <button type="submit" class="btn-login">
-              <i class="fas fa-sign-in-alt"></i>
-              Sign In
-            </button>
-            
-            <div style="text-align: center; margin-top: 1rem;">
-              <a href="#" onclick="state.showForgotPasswordModal = true; render(); return false;" style="color: #0066cc; text-decoration: none; font-size: 0.875rem;">
-                <i class="fas fa-key"></i> ¿Olvidaste tu contraseña?
-              </a>
-            </div>
-          </form>
         </div>
+
+        <h1 class="ad-login__title">Inicia sesión</h1>
+        <p class="ad-login__subtitle">Gestiona materiales, usuarios e informes del Brand Center.</p>
+
+        <form onsubmit="handleLogin(event)" class="ad-login__form">
+          <div class="form-group">
+            <label class="form-label" for="login-email">Email</label>
+            <input id="login-email" type="email" required autocomplete="username" class="form-input" placeholder="nombre@pbserum.com" />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="login-password">Contraseña</label>
+            <input id="login-password" type="password" required autocomplete="current-password" class="form-input" placeholder="Tu contraseña" />
+          </div>
+
+          <button type="submit" class="btn-login">
+            Entrar <i class="fas fa-arrow-right"></i>
+          </button>
+
+          <a href="#" class="ad-login__link" onclick="state.showForgotPasswordModal = true; render(); return false;">¿Has olvidado tu contraseña?</a>
+        </form>
       </div>
+      <p class="ad-login__foot">¿Eres distribuidor? <a href="/login">Entra al catálogo</a></p>
     </div>
   `
 }
 
 const renderHeader = () => {
+  const user = state.currentUser || {}
   return `
-    <header class="app-header">
-      <div class="header-content">
-        <div class="header-brand">
-          <div class="header-logo">
-            <i class="fas fa-cube"></i>
-            <span>BRAND CENTER</span>
+    <header class="app-header ad-header">
+      <div class="ad-header__inner">
+        <button type="button" class="ad-icon-btn ux-nav-toggle" id="ux-nav-toggle" onclick="BCAdmin.nav.toggle()" aria-label="Menú" aria-expanded="false" aria-controls="ad-sidebar"><i class="fas fa-bars"></i></button>
+        <a href="#" class="ad-header__brand" onclick="navigateTo('dashboard'); return false;">
+          <img src="/static/v2/brand/pbserum-logo.svg" alt="PBSerum" class="bc-wordmark" width="124" height="22" />
+          <span class="ad-header__text">
+            <span class="ad-header__name">Brand Center</span>
+            <span class="ad-header__area">Panel de administración</span>
+          </span>
+        </a>
+
+        <div class="ad-header__actions">
+          <button type="button" class="ux-search-trigger" onclick="BCAdmin.palette.open()" aria-label="Búsqueda rápida">
+            <i class="fas fa-magnifying-glass" aria-hidden="true"></i><span>Buscar…</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd>
+          </button>
+          <a href="/catalog-v2" target="_blank" rel="noopener" class="ad-header__link" title="Abrir el catálogo tal como lo ven los distribuidores">
+            <i class="fas fa-store"></i><span>Ver catálogo</span>
+          </a>
+          <div class="ad-user">
+            <span class="ad-user__avatar">${adEscape(adInitials(user.name))}</span>
+            <span class="ad-user__text">
+              <span class="ad-user__name">${adEscape(user.name)}</span>
+              <span class="ad-user__role">${adEscape(AD_ROLE_LABELS[user.role] || user.role)}</span>
+            </span>
           </div>
-          <div class="header-subtitle">Proteos Biotech</div>
-        </div>
-        
-        <div class="header-user">
-          <div class="user-info">
-            <div class="user-avatar">
-              <i class="fas fa-user"></i>
-            </div>
-            <div class="user-details">
-              <span class="user-name">${state.currentUser.name}</span>
-              <span class="user-role">${state.currentUser.role}</span>
-            </div>
-          </div>
-          
-          <button onclick="handleLogout()" class="btn-logout">
-            <i class="fas fa-sign-out-alt"></i>
-            Logout
+          <button onclick="handleLogout()" class="ad-icon-btn" title="Cerrar sesión" aria-label="Cerrar sesión">
+            <i class="fas fa-arrow-right-from-bracket"></i>
           </button>
         </div>
       </div>
@@ -2130,97 +2149,57 @@ const renderHeader = () => {
 }
 
 const renderSidebar = () => {
+  // Menus follow the role's permissions (see /api/roles), not its name.
+  const perms = state.currentUser.permissions || []
+  const has = (p) => perms.includes(p)
+  const wholeOrg = (state.currentUser.scope || 'all') === 'all'
+  const isAdmin = state.currentUser.role === 'admin'
+  const navItem = (page, icon, label) => `
+    <li class="sidebar-item">
+      <a href="#" onclick="navigateTo('${page}'); return false;" class="sidebar-link ${state.currentPage === page ? 'active' : ''}" ${state.currentPage === page ? 'aria-current="page"' : ''}>
+        <i class="fas ${icon}"></i>
+        <span>${label}</span>
+      </a>
+    </li>
+  `
+  const navGroup = (title, items) => `
+    <div class="sidebar-section">
+      <h3 class="sidebar-title">${title}</h3>
+      <ul class="sidebar-menu">${items.join('')}</ul>
+    </div>
+  `
+
+  // The brand/category shortcuts filter the asset library; they live in
+  // collapsible groups so the main navigation stays short.
   return `
-    <aside class="app-sidebar">
-      <div class="sidebar-section">
-        <h3 class="sidebar-title">Navigation</h3>
-        <ul class="sidebar-menu">
-          <li class="sidebar-item">
-            <a href="#" onclick="navigateTo('dashboard'); return false;" class="sidebar-link ${state.currentPage === 'dashboard' ? 'active' : ''}">
-              <i class="fas fa-home"></i>
-              <span>Dashboard</span>
-            </a>
-          </li>
-          <li class="sidebar-item">
-            <a href="#" onclick="navigateTo('assets'); return false;" class="sidebar-link ${state.currentPage === 'assets' ? 'active' : ''}">
-              <i class="fas fa-folder-open"></i>
-              <span>Assets Library</span>
-            </a>
-          </li>
-          <li class="sidebar-item">
-            <a href="#" onclick="navigateTo('instructions'); return false;" class="sidebar-link ${state.currentPage === 'instructions' ? 'active' : ''}">
-              <i class="fas fa-book-open"></i>
-              <span>User Guide</span>
-            </a>
-          </li>
-          ${state.currentUser.role === 'admin' ? `
-            <li class="sidebar-item">
-              <a href="#" onclick="navigateTo('users'); return false;" class="sidebar-link ${state.currentPage === 'users' ? 'active' : ''}">
-                <i class="fas fa-users"></i>
-                <span>Users</span>
-              </a>
-            </li>
-            <li class="sidebar-item">
-              <a href="#" onclick="navigateTo('brands'); return false;" class="sidebar-link ${state.currentPage === 'brands' ? 'active' : ''}">
-                <i class="fas fa-tags"></i>
-                <span>Brands</span>
-              </a>
-            </li>
-            <li class="sidebar-item">
-              <a href="#" onclick="navigateTo('categories'); return false;" class="sidebar-link ${state.currentPage === 'categories' ? 'active' : ''}">
-                <i class="fas fa-layer-group"></i>
-                <span>Categories</span>
-              </a>
-            </li>
-            <li class="sidebar-item">
-              <a href="#" onclick="navigateTo('analytics'); return false;" class="sidebar-link ${state.currentPage === 'analytics' ? 'active' : ''}">
-                <i class="fas fa-chart-line"></i>
-                <span>Analytics</span>
-              </a>
-            </li>
-            <li class="sidebar-item">
-              <a href="#" onclick="navigateTo('reports'); return false;" class="sidebar-link ${state.currentPage === 'reports' ? 'active' : ''}">
-                <i class="fas fa-chart-pie"></i>
-                <span>Informes</span>
-              </a>
-            </li>
-            <li class="sidebar-item">
-              <a href="#" onclick="navigateTo('labels'); return false;" class="sidebar-link ${state.currentPage === 'labels' ? 'active' : ''}">
-                <i class="fas fa-tags"></i>
-                <span>Etiquetas</span>
-              </a>
-            </li>
-          ` : ''}
-        </ul>
-      </div>
-      
-      <div class="sidebar-section">
-        <h3 class="sidebar-title">Brands</h3>
-        <ul class="sidebar-menu">
-          ${state.brands.map(brand => `
-            <li class="sidebar-item">
-              <a href="#" onclick='selectBrand(${JSON.stringify(brand).replace(/"/g, '&quot;')}); return false;' class="sidebar-link ${state.selectedBrand?.id === brand.id ? 'active' : ''}">
-                <span class="brand-badge" style="background-color: ${brand.color}"></span>
-                <span>${brand.display_name}</span>
-              </a>
-            </li>
-          `).join('')}
-        </ul>
-      </div>
-      
-      <div class="sidebar-section">
-        <h3 class="sidebar-title">Categories</h3>
-        <ul class="sidebar-menu">
-          ${state.materialTypes.slice(0, 8).map(type => `
-            <li class="sidebar-item">
-              <a href="#" onclick='selectMaterialType(${JSON.stringify(type).replace(/"/g, '&quot;')}); return false;' class="sidebar-link ${state.selectedMaterialType?.id === type.id ? 'active' : ''}">
-                <i class="fas ${type.icon}"></i>
-                <span>${type.display_name}</span>
-              </a>
-            </li>
-          `).join('')}
-        </ul>
-      </div>
+    <div class="ux-nav-scrim" onclick="BCAdmin.nav.toggle(false)"></div>
+    <aside class="app-sidebar ad-sidebar" id="ad-sidebar">
+      ${has('assets.manage') || has('catalog.all') ? navGroup('General', [
+        navItem('dashboard', 'fa-house', 'Inicio'),
+        navItem('assets', 'fa-folder-open', 'Biblioteca de materiales'),
+      ]) : ''}
+      ${has('taxonomy.manage') ? navGroup('Contenido', [
+        navItem('brands', 'fa-tags', 'Marcas y líneas'),
+        navItem('categories', 'fa-layer-group', 'Categorías'),
+        navItem('labels', 'fa-bookmark', 'Etiquetas'),
+        navItem('geo', 'fa-earth-europe', 'Regiones y países'),
+      ]) : ''}
+      ${has('assets.manage') || has('comms.manage') ? navGroup('Herramientas', [
+        ...(has('assets.manage') ? [navItem('quality', 'fa-clipboard-check', 'Calidad del catálogo'), navItem('kits', 'fa-box-open', 'Kits')] : []),
+        ...(has('comms.manage') && wholeOrg ? [navItem('digest', 'fa-envelope-open-text', 'Resumen por email')] : []),
+      ]) : ''}
+      ${has('users.view') || has('roles.manage') ? navGroup('Personas', [
+        ...(has('users.view') ? [navItem('users', 'fa-users', wholeOrg ? 'Usuarios' : 'Mis distribuidores')] : []),
+        ...(has('roles.manage') ? [navItem('roles', 'fa-user-shield', 'Roles y permisos')] : []),
+      ]) : ''}
+      ${has('analytics.view') ? navGroup('Datos', [
+        navItem('zone', 'fa-map-location-dot', wholeOrg ? 'Métricas por zona' : 'Métricas de mi zona'),
+        ...(wholeOrg ? [navItem('analytics', 'fa-chart-line', 'Actividad'), navItem('reports', 'fa-chart-pie', 'Informes')] : []),
+      ]) : ''}
+      ${navGroup('Ayuda', [
+        navItem('instructions', 'fa-book-open', 'Guía de uso'),
+      ])}
+
     </aside>
   `
 }
@@ -2228,15 +2207,15 @@ const renderSidebar = () => {
 const renderDashboard = () => {
   return `
     <div class="page-header">
-      <h1 class="page-title">Welcome back, ${state.currentUser.name}!</h1>
-      <p class="page-subtitle">Manage your brand assets and materials</p>
+      <h1 class="page-title">Hola, ${adEscape(String(state.currentUser.name || '').split(' ')[0])}</h1>
+      <p class="page-subtitle">Resumen del Brand Center: materiales, marcas y categorías.</p>
     </div>
     
     <div class="stats-grid">
       <div class="stat-card">
         <div class="stat-header">
           <div>
-            <div class="stat-label">Total Assets</div>
+            <div class="stat-label">Materiales</div>
             <div class="stat-value">${state.assets.length}</div>
           </div>
           <div class="stat-icon blue">
@@ -2248,7 +2227,7 @@ const renderDashboard = () => {
       <div class="stat-card">
         <div class="stat-header">
           <div>
-            <div class="stat-label">Brands</div>
+            <div class="stat-label">Marcas</div>
             <div class="stat-value">${state.brands.length}</div>
           </div>
           <div class="stat-icon purple">
@@ -2260,7 +2239,7 @@ const renderDashboard = () => {
       <div class="stat-card">
         <div class="stat-header">
           <div>
-            <div class="stat-label">Categories</div>
+            <div class="stat-label">Categorías</div>
             <div class="stat-value">${state.materialTypes.length}</div>
           </div>
           <div class="stat-icon green">
@@ -2271,7 +2250,7 @@ const renderDashboard = () => {
     </div>
     
     <div style="margin-bottom: 3rem;">
-      <h2 style="font-size: 1.75rem; font-weight: 700; margin-bottom: 1.5rem; color: var(--gray-900);">Our Brands</h2>
+      <h2 style="font-size: 1.75rem; font-weight: 700; margin-bottom: 1.5rem; color: var(--gray-900);">Marcas</h2>
       <div class="brand-grid">
         ${state.brands.map(brand => `
           <div class="brand-card" style="--brand-color: ${brand.color}" onclick="selectBrand(${JSON.stringify(brand).replace(/"/g, '&quot;')}); navigateTo('assets')">
@@ -2286,7 +2265,7 @@ const renderDashboard = () => {
     </div>
     
     <div>
-      <h2 style="font-size: 1.75rem; font-weight: 700; margin-bottom: 1.5rem; color: var(--gray-900);">Material Categories</h2>
+      <h2 style="font-size: 1.75rem; font-weight: 700; margin-bottom: 1.5rem; color: var(--gray-900);">Categorías de material</h2>
       <div class="material-grid">
         ${state.materialTypes.map(type => `
           <div class="material-card" onclick="selectMaterialType(${JSON.stringify(type).replace(/"/g, '&quot;')}); navigateTo('assets')">
@@ -2305,9 +2284,9 @@ const renderAssetsPage = () => {
   return `
     <div class="page-header">
       <div>
-        <h1 class="page-title">Assets Library</h1>
+        <h1 class="page-title">Biblioteca de materiales</h1>
         <p class="page-subtitle">
-          ${state.selectedBrand ? `Brand: ${state.selectedBrand.display_name}` : 'All brands'}
+          ${state.selectedBrand ? `Marca: ${state.selectedBrand.display_name}` : 'Todas las marcas'}
           ${state.selectedMaterialType ? ` | ${state.selectedMaterialType.display_name}` : ''}
         </p>
       </div>
@@ -2317,20 +2296,24 @@ const renderAssetsPage = () => {
           ${state.bulkEditMode ? `
             <button onclick="toggleBulkEditMode()" class="btn-secondary">
               <i class="fas fa-times"></i>
-              Cancel Bulk Edit
+              Cancelar edición múltiple
             </button>
             <button onclick="openBulkEditModal()" class="btn-primary" ${state.selectedAssets.length === 0 ? 'disabled' : ''}>
               <i class="fas fa-edit"></i>
-              Edit ${state.selectedAssets.length} Selected
+              Editar ${state.selectedAssets.length} seleccionados
             </button>
           ` : `
             <button onclick="toggleBulkEditMode()" class="btn-secondary">
               <i class="fas fa-check-square"></i>
-              Bulk Edit
+              Edición múltiple
+            </button>
+            <button onclick="BCAdmin.multi.open()" class="btn-secondary">
+              <i class="fas fa-layer-group"></i>
+              Subida múltiple
             </button>
             <button onclick="openUploadModal()" class="btn-primary">
               <i class="fas fa-upload"></i>
-              Upload Asset
+              Subir material
             </button>
           `}
         </div>
@@ -2383,11 +2366,11 @@ const renderAssetsPage = () => {
           <i class="fas fa-folder-open"></i>
         </div>
         ${(state.assetSearch || state.assetFileTypeFilter || state.selectedBrand || state.selectedMaterialType) ? `
-          <h3 class="empty-title">No results for these filters</h3>
-          <p class="empty-description">Try a different search term or clear the filters</p>
+          <h3 class="empty-title">Nada con estos filtros</h3>
+          <p class="empty-description">Prueba otra búsqueda o quita los filtros</p>
         ` : `
-          <h3 class="empty-title">No assets found</h3>
-          <p class="empty-description">Upload your first asset to get started</p>
+          <h3 class="empty-title">Todavía no hay materiales</h3>
+          <p class="empty-description">Sube el primero para empezar</p>
         `}
       </div>
     ` : `
@@ -2445,21 +2428,21 @@ const renderAssetsPage = () => {
               </div>
               
               <div class="asset-actions" style="display: grid; grid-template-columns: ${state.currentUser.role === 'admin' ? 'auto 1fr 1fr auto' : state.currentUser.role === 'marketing' ? 'auto 1fr 1fr' : 'auto 1fr'}; gap: 0.5rem; margin-top: 1rem;">
-                <button onclick="copyAssetLink(${asset.id})" class="btn-icon-only" style="background: white; border: 2px solid #e2e8f0; color: #4a5568; padding: 0.625rem; border-radius: 8px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; min-width: 40px;" title="Copy link">
+                <button onclick="copyAssetLink(${asset.id})" class="btn-icon-only" style="background: white; border: 2px solid #e2e8f0; color: #4a5568; padding: 0.625rem; border-radius: 8px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; min-width: 40px;" title="Copiar enlace">
                   <i class="fas fa-link"></i>
                 </button>
                 ${state.currentUser.role === 'admin' || state.currentUser.role === 'marketing' ? `
                   <button onclick="openAssetEditModal(${asset.id})" class="btn-secondary" style="background: white; border: 2px solid #e2e8f0; color: #002f57; padding: 0.625rem 1rem; border-radius: 8px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; gap: 0.5rem; font-weight: 600; font-size: 0.875rem;">
                     <i class="fas fa-edit"></i>
-                    Edit
+                    Editar
                   </button>
                 ` : ''}
                 <a href="${asset.file_url}" download class="btn-download" id="download-asset-${asset.id}" data-asset-id="${asset.id}" style="background: linear-gradient(135deg, #002f57 0%, #004080 100%); color: white; padding: 0.625rem 1rem; border-radius: 8px; text-decoration: none; transition: all 0.2s; display: flex; align-items: center; justify-content: center; gap: 0.5rem; font-weight: 600; font-size: 0.875rem;">
                   <i class="fas fa-download"></i>
-                  Download
+                  Descargar
                 </a>
                 ${state.currentUser.role === 'admin' ? `
-                  <button onclick="handleDeleteAsset(${asset.id})" class="btn-delete" style="background: #dc2626; color: white; border: none; padding: 0.625rem; border-radius: 8px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; min-width: 40px;" title="Delete">
+                  <button onclick="handleDeleteAsset(${asset.id})" class="btn-delete" style="background: #dc2626; color: white; border: none; padding: 0.625rem; border-radius: 8px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; min-width: 40px;" title="Borrar">
                     <i class="fas fa-trash"></i>
                   </button>
                 ` : ''}
@@ -2490,9 +2473,9 @@ const renderInstructionsPage = () => {
       <div>
         <h1 class="page-title">
           <i class="fas fa-book-open" style="margin-right: 0.75rem; color: var(--primary-600);"></i>
-          User Guide
+          Guía de uso
         </h1>
-        <p class="page-subtitle">Quick guide for BRAND CENTER management</p>
+        <p class="page-subtitle">Cómo gestionar el Brand Center paso a paso.</p>
       </div>
     </div>
     
@@ -2579,20 +2562,20 @@ const renderInstructionsPage = () => {
             <div style="background: white; color: #667eea; width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; font-weight: 700;">
               1
             </div>
-            <h3 style="font-size: 1.25rem; font-weight: 600; margin: 0;">First Step: Upload File</h3>
+            <h3 style="font-size: 1.25rem; font-weight: 600; margin: 0;">Paso 1: sube el archivo</h3>
           </div>
           <ul style="list-style: none; padding-left: 0; margin: 0;">
             <li style="padding: 0.5rem 0; display: flex; align-items: start;">
               <i class="fas fa-check-circle" style="margin-right: 0.75rem; margin-top: 0.25rem; font-size: 1.125rem;"></i>
-              <span><strong>Upload file:</strong> Select and upload the file from your computer</span>
+              <span><strong>Archivo:</strong> Elige el archivo en tu ordenador</span>
             </li>
             <li style="padding: 0.5rem 0; display: flex; align-items: start;">
               <i class="fas fa-check-circle" style="margin-right: 0.75rem; margin-top: 0.25rem; font-size: 1.125rem;"></i>
-              <span><strong>Fill in Title and Description:</strong> Complete these required fields</span>
+              <span><strong>Título y descripción:</strong> Complete these required fields</span>
             </li>
             <li style="padding: 0.5rem 0; display: flex; align-items: start;">
               <i class="fas fa-exclamation-triangle" style="margin-right: 0.75rem; margin-top: 0.25rem; font-size: 1.125rem;"></i>
-              <span><strong>DO NOT close the screen</strong> until Step 2 is completed</span>
+              <span><strong>No cierres esta pantalla</strong> until Step 2 is completed</span>
             </li>
           </ul>
         </div>
@@ -2603,20 +2586,20 @@ const renderInstructionsPage = () => {
             <div style="background: white; color: #f5576c; width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; font-weight: 700;">
               2
             </div>
-            <h3 style="font-size: 1.25rem; font-weight: 600; margin: 0;">Second Step: Classify Asset</h3>
+            <h3 style="font-size: 1.25rem; font-weight: 600; margin: 0;">Paso 2: clasifica el material</h3>
           </div>
           <ul style="list-style: none; padding-left: 0; margin: 0;">
             <li style="padding: 0.5rem 0; display: flex; align-items: start;">
               <i class="fas fa-check-circle" style="margin-right: 0.75rem; margin-top: 0.25rem; font-size: 1.125rem;"></i>
-              <span><strong>Select BRAND(S):</strong> Choose one or multiple brands</span>
+              <span><strong>Elige línea(s):</strong> Choose one or multiple brands</span>
             </li>
             <li style="padding: 0.5rem 0; display: flex; align-items: start;">
               <i class="fas fa-check-circle" style="margin-right: 0.75rem; margin-top: 0.25rem; font-size: 1.125rem;"></i>
-              <span><strong>Select REGION(S):</strong> Define access regions</span>
+              <span><strong>Elige región(es):</strong> Define access regions</span>
             </li>
             <li style="padding: 0.5rem 0; display: flex; align-items: start;">
               <i class="fas fa-check-circle" style="margin-right: 0.75rem; margin-top: 0.25rem; font-size: 1.125rem;"></i>
-              <span><strong>Complete remaining options:</strong> Material Type, Sub-brand, Tags, etc.</span>
+              <span><strong>Complete remaining options:</strong> Categoría, sublínea, etiquetas…</span>
             </li>
           </ul>
         </div>
@@ -2679,7 +2662,7 @@ const renderInstructionsPage = () => {
               <i class="fas fa-check-circle" style="color: #3b82f6; font-size: 1.25rem; margin-top: 0.125rem;"></i>
               <div>
                 <h4 style="font-weight: 600; color: #1e40af; margin: 0 0 0.5rem 0;">Access by BRAND</h4>
-                <p style="margin: 0; color: #1e3a8a;">Users can only see assets from <strong>assigned brands</strong> in their profile.</p>
+                <p style="margin: 0; color: #1e3a8a;">Los usuarios solo ven materiales de <strong>assigned brands</strong> in their profile.</p>
               </div>
             </div>
           </div>
@@ -2690,7 +2673,7 @@ const renderInstructionsPage = () => {
               <i class="fas fa-check-circle" style="color: #8b5cf6; font-size: 1.25rem; margin-top: 0.125rem;"></i>
               <div>
                 <h4 style="font-weight: 600; color: #6d28d9; margin: 0 0 0.5rem 0;">Access by REGION</h4>
-                <p style="margin: 0; color: #5b21b6;">Users can only see assets from their <strong>assigned regions</strong> or with <strong>REGION = GLOBAL</strong>.</p>
+                <p style="margin: 0; color: #5b21b6;">Los usuarios solo ven materiales de sus <strong>assigned regions</strong> or with <strong>REGION = GLOBAL</strong>.</p>
               </div>
             </div>
           </div>
@@ -2726,22 +2709,22 @@ const renderUsersPage = () => {
   return `
     <div class="page-header">
       <div>
-        <h1 class="page-title">User Management</h1>
-        <p class="page-subtitle">Manage user accounts and permissions</p>
+        <h1 class="page-title">Usuarios</h1>
+        <p class="page-subtitle">Cuentas, roles y acceso por marca y región.</p>
       </div>
       
       <div class="page-actions" style="display: flex; gap: 0.75rem;">
         <button onclick="syncUsersToMailchimp()" class="btn-secondary" title="Sync all active users to Mailchimp" style="background: #FFE01B; color: #241C15;">
           <i class="fas fa-sync"></i>
-          Sync to Mailchimp
+          Sincronizar con Mailchimp
         </button>
-        <button onclick="exportUsersToExcel()" class="btn-secondary" title="Export all users to Excel">
+        <button onclick="exportUsersToExcel()" class="btn-secondary" title="Exportar usuarios a Excel">
           <i class="fas fa-file-excel"></i>
-          Export to Excel
+          Exportar a Excel
         </button>
         <button onclick="openUserModal()" class="btn-primary">
           <i class="fas fa-user-plus"></i>
-          Add User
+          Nuevo usuario
         </button>
       </div>
     </div>
@@ -2750,12 +2733,12 @@ const renderUsersPage = () => {
       <table class="data-table" style="table-layout: fixed; width: 100%; min-width: 900px;">
         <thead>
           <tr>
-            <th style="width: 25%;">User</th>
-            <th style="width: 12%;">Role</th>
-            <th style="width: 15%;">Region</th>
+            <th style="width: 25%;">Usuario</th>
+            <th style="width: 12%;">Rol</th>
+            <th style="width: 15%;">Región</th>
             <th style="width: 15%;">Distributor</th>
-            <th style="width: 10%;">Status</th>
-            <th style="width: 23%; text-align: center;">Actions</th>
+            <th style="width: 10%;">Estado</th>
+            <th style="width: 23%; text-align: center;">Acciones</th>
           </tr>
         </thead>
         <tbody>
@@ -2845,7 +2828,7 @@ const renderUploadModal = () => {
     <div class="modal-overlay" onclick="closeUploadModal()">
       <div class="modal-content" onclick="event.stopPropagation()">
         <div class="modal-header">
-          <h3 class="modal-title">Upload Asset</h3>
+          <h3 class="modal-title">Subir material</h3>
           <button onclick="closeUploadModal()" class="modal-close">
             <i class="fas fa-times"></i>
           </button>
@@ -2853,7 +2836,7 @@ const renderUploadModal = () => {
         
         <form onsubmit="handleFileUpload(event)" class="modal-body">
           <div class="form-group">
-            <label class="form-label">File *</label>
+            <label class="form-label">Archivo *</label>
             <input 
               id="upload-file" 
               type="file" 
@@ -2867,22 +2850,22 @@ const renderUploadModal = () => {
           </div>
           
           <div class="form-group">
-            <label class="form-label">Title</label>
+            <label class="form-label">Título</label>
             <input 
               id="upload-title" 
               type="text" 
               class="form-input"
-              placeholder="Asset title"
+              placeholder="Título del material"
             />
           </div>
           
           <div class="form-group">
-            <label class="form-label">Description</label>
+            <label class="form-label">Descripción</label>
             <textarea 
               id="upload-description" 
               rows="3"
               class="form-input"
-              placeholder="Asset description"
+              placeholder="Descripción del material"
             ></textarea>
           </div>
           
@@ -2900,32 +2883,22 @@ const renderUploadModal = () => {
             </div>
 
             <div class="form-group">
-              <label class="form-label">Material Type</label>
+              <label class="form-label">Categoría</label>
               <select id="upload-material-type" class="form-input">
-                <option value="">Select type</option>
+                <option value="">Elige categoría</option>
                 ${state.materialTypes.map(type => `<option value="${type.id}">${type.display_name}</option>`).join('')}
               </select>
             </div>
           </div>
           
           <div class="form-row">
-            <div class="form-group">
-              <label class="form-label">Region</label>
-              <select id="upload-region" class="form-input">
-                <option value="">Select region</option>
-                <option value="GLOBAL">GLOBAL</option>
-                <option value="USA">USA</option>
-                <option value="LATAM">LATAM</option>
-                <option value="EUROPA">EUROPA</option>
-                <option value="MENA">MENA</option>
-                <option value="ASIA">ASIA</option>
-              </select>
+            <div class="form-group" style="grid-column: 1 / -1;">
+              <label class="form-label">Países y visibilidad</label>
+              <input type="hidden" id="upload-region" value="" />
+              <div id="upload-targeting" class="bc-upload-targeting"></div>
             </div>
             
-            <div class="form-group">
-              <label class="form-label">Country <span style="color: #9ca3af; font-size: 0.75rem; font-weight: 400;">(Optional)</span></label>
-              <input id="upload-country" type="text" list="countries-datalist" autocomplete="off" class="form-input" placeholder="Escribe para buscar un país..." />
-            </div>
+            <input type="hidden" id="upload-country" value="" />
           </div>
           
           <div class="form-row">
@@ -2939,7 +2912,7 @@ const renderUploadModal = () => {
             </div>
             
             <div class="form-group">
-              <label class="form-label">Language <span style="color: #9ca3af; font-size: 0.75rem; font-weight: 400;">(Optional)</span></label>
+              <label class="form-label">Idioma <span style="color: #9ca3af; font-size: 0.75rem; font-weight: 400;">(Optional)</span></label>
               <select id="upload-language" class="form-input">
                 <option value="ESP">Español</option>
                 <option value="ENG">English</option>
@@ -2953,11 +2926,11 @@ const renderUploadModal = () => {
           
           <div class="modal-footer">
             <button type="button" onclick="closeUploadModal()" class="btn-secondary">
-              Cancel
+              Cancelar
             </button>
             <button type="submit" class="btn-primary">
               <i class="fas fa-upload"></i>
-              Upload
+              Subir
             </button>
           </div>
         </form>
@@ -2973,7 +2946,7 @@ const renderAssetEditModal = () => {
     <div class="modal-overlay" onclick="closeAssetEditModal()">
       <div class="modal-content" onclick="event.stopPropagation()" style="max-width: 800px;">
         <div class="modal-header">
-          <h3 class="modal-title">Edit Asset</h3>
+          <h3 class="modal-title">Editar material</h3>
           <button onclick="closeAssetEditModal()" class="modal-close">
             <i class="fas fa-times"></i>
           </button>
@@ -2992,23 +2965,23 @@ const renderAssetEditModal = () => {
           </div>
           
           <div class="form-group">
-            <label class="form-label">Title</label>
+            <label class="form-label">Título</label>
             <input 
               id="edit-asset-title" 
               type="text" 
               value="${assetEditModal.title || ''}"
               class="form-input"
-              placeholder="Asset title"
+              placeholder="Título del material"
             />
           </div>
           
           <div class="form-group">
-            <label class="form-label">Description</label>
+            <label class="form-label">Descripción</label>
             <textarea 
               id="edit-asset-description" 
               rows="3"
               class="form-input"
-              placeholder="Asset description"
+              placeholder="Descripción del material"
             >${assetEditModal.description || ''}</textarea>
           </div>
           
@@ -3026,9 +2999,9 @@ const renderAssetEditModal = () => {
             </div>
             
             <div class="form-group">
-              <label class="form-label">Material Type</label>
+              <label class="form-label">Categoría</label>
               <select id="edit-asset-material-type" class="form-input">
-                <option value="">No type</option>
+                <option value="">Sin categoría</option>
                 ${state.materialTypes.map(type => `
                   <option value="${type.id}" ${assetEditModal.material_type_id == type.id ? 'selected' : ''}>
                     ${type.display_name}
@@ -3040,7 +3013,7 @@ const renderAssetEditModal = () => {
           
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label">Region (Multiple selection)</label>
+              <label class="form-label">Región (varias)</label>
               <select id="edit-asset-region" class="form-input" multiple size="6" style="height: auto;">
                 <option value="GLOBAL" ${assetEditModal.regions?.includes('GLOBAL') || assetEditModal.region === 'GLOBAL' ? 'selected' : ''}>GLOBAL</option>
                 <option value="USA" ${assetEditModal.regions?.includes('USA') || assetEditModal.region === 'USA' ? 'selected' : ''}>USA</option>
@@ -3053,7 +3026,7 @@ const renderAssetEditModal = () => {
             </div>
             
             <div class="form-group">
-              <label class="form-label">Country <span style="color: #9ca3af; font-size: 0.75rem; font-weight: 400;">(Optional)</span></label>
+              <label class="form-label">País <span style="color: #9ca3af; font-size: 0.75rem; font-weight: 400;">(Optional)</span></label>
               <input
                 id="edit-asset-country"
                 type="text"
@@ -3078,7 +3051,7 @@ const renderAssetEditModal = () => {
             </div>
             
             <div class="form-group">
-              <label class="form-label">Language <span style="color: #9ca3af; font-size: 0.75rem; font-weight: 400;">(Optional)</span></label>
+              <label class="form-label">Idioma <span style="color: #9ca3af; font-size: 0.75rem; font-weight: 400;">(Optional)</span></label>
               <select id="edit-asset-language" class="form-input">
                 <option value="ENG" ${assetEditModal.language === 'ENG' ? 'selected' : ''}>English</option>
                 <option value="ESP" ${assetEditModal.language === 'ESP' ? 'selected' : ''}>Spanish</option>
@@ -3093,7 +3066,7 @@ const renderAssetEditModal = () => {
           <div class="form-group" style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #e5e7eb;">
             <div style="display: flex; gap: 0.5rem; font-size: 0.875rem; color: #6b7280;">
               <div style="flex: 1;">
-                <strong>File Type:</strong> ${assetEditModal.file_type}
+                <strong>Tipo de archivo:</strong> ${assetEditModal.file_type}
               </div>
               <div style="flex: 1;">
                 <strong>File Size:</strong> ${formatFileSize(assetEditModal.file_size)}
@@ -3106,7 +3079,7 @@ const renderAssetEditModal = () => {
           
           <div class="modal-footer">
             <button type="button" onclick="closeAssetEditModal()" class="btn-secondary">
-              Cancel
+              Cancelar
             </button>
             <button type="submit" class="btn-primary">
               <i class="fas fa-save"></i>
@@ -3145,7 +3118,7 @@ const renderBulkEditModal = () => {
               <select id="bulk-edit-operation" class="form-input" onchange="render()">
                 <option value="set_brands">Replace brands (overwrite existing)</option>
                 <option value="add_brands">Add brands (keep existing + add new)</option>
-                <option value="remove_brands">Remove brands (remove selected from assets)</option>
+                <option value="remove_brands">Quitar líneas (quita las marcadas de los materiales)</option>
               </select>
             </div>
             
@@ -3182,7 +3155,7 @@ const renderBulkEditModal = () => {
           
           <div class="modal-footer">
             <button type="button" onclick="closeBulkEditModal()" class="btn-secondary">
-              Cancel
+              Cancelar
             </button>
             <button type="submit" class="btn-primary">
               <i class="fas fa-check"></i>
@@ -3358,7 +3331,7 @@ const renderUserModal = () => {
             <div class="form-group">
               <label class="form-label">
                 <i class="fas fa-user-tag"></i>
-                Role <span class="required">*</span>
+                Rol <span class="required">*</span>
               </label>
               <select id="user-role" required class="form-input">
                 <option value="admin" ${userModal.role === 'admin' ? 'selected' : ''}>👑 Administrator</option>
@@ -3370,7 +3343,7 @@ const renderUserModal = () => {
             <div class="form-group">
               <label class="form-label">
                 <i class="fas fa-language"></i>
-                Language
+                Idioma
               </label>
               <select id="user-language" class="form-input">
                 <option value="ESP" ${userModal.language === 'ESP' ? 'selected' : ''}>🇪🇸 Español</option>
@@ -3383,7 +3356,7 @@ const renderUserModal = () => {
             <div class="form-group">
               <label class="form-label">
                 <i class="fas fa-globe"></i>
-                Region <small>(Hold Ctrl/Cmd to select multiple)</small>
+                Región <small>(Hold Ctrl/Cmd to select multiple)</small>
               </label>
               <select id="user-region" class="form-input" multiple size="6" style="height: auto;">
                 <option value="GLOBAL" ${userModal.regions?.includes('GLOBAL') || userModal.region === 'GLOBAL' ? 'selected' : ''}>GLOBAL</option>
@@ -3397,7 +3370,7 @@ const renderUserModal = () => {
             <div class="form-group">
               <label class="form-label">
                 <i class="fas fa-flag"></i>
-                Country
+                País
               </label>
               <input id="user-country" type="text" list="countries-datalist" autocomplete="off" value="${userModal.country || ''}" class="form-input" placeholder="Escribe para buscar un país..." />
             </div>
@@ -3446,7 +3419,7 @@ const renderUserModal = () => {
           <div class="modal-footer">
             <button type="button" onclick="closeUserModal()" class="btn-secondary">
               <i class="fas fa-times"></i>
-              Cancel
+              Cancelar
             </button>
             <button type="submit" class="btn-primary">
               <i class="fas fa-${userModal.id ? 'save' : 'plus'}"></i>
@@ -3463,14 +3436,14 @@ const renderBrandsPage = () => {
   return `
     <div class="page-header">
       <div>
-        <h1 class="page-title">Brands Management</h1>
-        <p class="page-subtitle">Manage brand portfolio and identities</p>
+        <h1 class="page-title">Marcas y líneas</h1>
+        <p class="page-subtitle">Líneas de producto disponibles en el catálogo.</p>
       </div>
       
       <div class="page-actions">
         <button onclick="openBrandModal()" class="btn-primary">
           <i class="fas fa-plus"></i>
-          Add Brand
+          Nueva marca
         </button>
       </div>
     </div>
@@ -3479,11 +3452,11 @@ const renderBrandsPage = () => {
       <table class="data-table">
         <thead>
           <tr>
-            <th>Brand</th>
-            <th>Display Name</th>
-            <th>Description</th>
+            <th>Línea</th>
+            <th>Nombre visible</th>
+            <th>Descripción</th>
             <th>Color</th>
-            <th>Actions</th>
+            <th>Acciones</th>
           </tr>
         </thead>
         <tbody>
@@ -3517,14 +3490,14 @@ const renderBrandsPage = () => {
                   <button 
                     onclick='openBrandModal(${JSON.stringify(brand).replace(/"/g, '&quot;')})'
                     class="icon-btn"
-                    title="Edit brand"
+                    title="Editar línea"
                   >
                     <i class="fas fa-edit"></i>
                   </button>
                   <button 
                     onclick="handleDeleteBrand(${brand.id})"
                     class="icon-btn danger"
-                    title="Delete brand"
+                    title="Borrar línea"
                   >
                     <i class="fas fa-trash"></i>
                   </button>
@@ -3542,14 +3515,14 @@ const renderCategoriesPage = () => {
   return `
     <div class="page-header">
       <div>
-        <h1 class="page-title">Material Categories</h1>
-        <p class="page-subtitle">Manage asset classification and types</p>
+        <h1 class="page-title">Categorías</h1>
+        <p class="page-subtitle">Tipos de material con los que se clasifican los archivos.</p>
       </div>
       
       <div class="page-actions">
         <button onclick="openMaterialTypeModal()" class="btn-primary">
           <i class="fas fa-plus"></i>
-          Add Category
+          Nueva categoría
         </button>
       </div>
     </div>
@@ -3558,12 +3531,12 @@ const renderCategoriesPage = () => {
       <table class="data-table">
         <thead>
           <tr>
-            <th>Icon</th>
-            <th>Name (EN)</th>
-            <th>Name (ES)</th>
-            <th>Description</th>
-            <th>Sort Order</th>
-            <th>Actions</th>
+            <th>Icono</th>
+            <th>Nombre (EN)</th>
+            <th>Nombre (ES)</th>
+            <th>Descripción</th>
+            <th>Orden</th>
+            <th>Acciones</th>
           </tr>
         </thead>
         <tbody>
@@ -3583,14 +3556,14 @@ const renderCategoriesPage = () => {
                   <button 
                     onclick='openMaterialTypeModal(${JSON.stringify(type).replace(/"/g, '&quot;')})'
                     class="icon-btn"
-                    title="Edit category"
+                    title="Editar categoría"
                   >
                     <i class="fas fa-edit"></i>
                   </button>
                   <button 
                     onclick="handleDeleteMaterialType(${type.id})"
                     class="icon-btn danger"
-                    title="Delete category"
+                    title="Borrar categoría"
                   >
                     <i class="fas fa-trash"></i>
                   </button>
@@ -3613,7 +3586,7 @@ const renderBrandModal = () => {
         <div class="modal-header">
           <h3 class="modal-title">
             <i class="fas fa-${brandModal.id ? 'edit' : 'plus-circle'}"></i>
-            ${brandModal.id ? 'Edit Brand' : 'Add New Brand'}
+            ${brandModal.id ? 'Editar línea' : 'Nueva línea'}
           </h3>
           <button onclick="closeBrandModal()" class="modal-close">
             <i class="fas fa-times"></i>
@@ -3626,8 +3599,8 @@ const renderBrandModal = () => {
               <div class="form-group">
                 <label class="form-label">
                   <i class="fas fa-tag"></i>
-                  Internal Name (ID) <span class="required">*</span>
-                  <small>Unique identifier (lowercase, no spaces)</small>
+                  Identificador interno <span class="required">*</span>
+                  <small>Identificador único (minúsculas, sin espacios)</small>
                 </label>
                 <input 
                   id="brand-name" 
@@ -3644,8 +3617,8 @@ const renderBrandModal = () => {
               <div class="form-group">
                 <label class="form-label">
                   <i class="fas fa-heading"></i>
-                  Display Name <span class="required">*</span>
-                  <small>Public brand name</small>
+                  Nombre visible <span class="required">*</span>
+                  <small>Nombre que verán los distribuidores</small>
                 </label>
                 <input 
                   id="brand-display-name" 
@@ -3661,22 +3634,22 @@ const renderBrandModal = () => {
             <div class="form-group">
               <label class="form-label">
                 <i class="fas fa-align-left"></i>
-                Brand Description
-                <small>Brief description of this brand</small>
+                Descripción
+                <small>Breve, se muestra en el panel</small>
               </label>
               <textarea 
                 id="brand-description" 
                 rows="3" 
                 class="form-textarea" 
-                placeholder="Enter brand description..."
+                placeholder="Descripción de la línea…"
               >${brandModal.description || ''}</textarea>
             </div>
             
             <div class="form-group">
               <label class="form-label">
                 <i class="fas fa-image"></i>
-                Logo URL
-                <small>Link to brand logo image</small>
+                Logo (URL)
+                <small>Opcional: enlace a una imagen del logo</small>
               </label>
               <input 
                 id="brand-logo-url" 
@@ -3690,8 +3663,8 @@ const renderBrandModal = () => {
             <div class="form-group">
               <label class="form-label">
                 <i class="fas fa-palette"></i>
-                Brand Color
-                <small>Primary color for this brand</small>
+                Color
+                <small>Color principal de la línea</small>
               </label>
               <div class="color-picker-group">
                 <div class="color-picker-preview">
@@ -3716,11 +3689,11 @@ const renderBrandModal = () => {
           <div class="modal-footer">
             <button type="button" onclick="closeBrandModal()" class="btn-secondary">
               <i class="fas fa-times"></i>
-              Cancel
+              Cancelar
             </button>
             <button type="submit" class="btn-primary">
               <i class="fas fa-${brandModal.id ? 'save' : 'plus'}"></i>
-              ${brandModal.id ? 'Update Brand' : 'Create Brand'}
+              ${brandModal.id ? 'Guardar' : 'Crear línea'}
             </button>
           </div>
         </form>
@@ -3736,7 +3709,7 @@ const renderMaterialTypeModal = () => {
     <div class="modal-overlay" onclick="closeMaterialTypeModal()">
       <div class="modal-content" onclick="event.stopPropagation()">
         <div class="modal-header">
-          <h3 class="modal-title">${materialTypeModal.id ? 'Edit Category' : 'Add Category'}</h3>
+          <h3 class="modal-title">${materialTypeModal.id ? 'Editar categoría' : 'Nueva categoría'}</h3>
           <button onclick="closeMaterialTypeModal()" class="modal-close">
             <i class="fas fa-times"></i>
           </button>
@@ -3744,48 +3717,48 @@ const renderMaterialTypeModal = () => {
         
         <form onsubmit="handleMaterialTypeSubmit(event)" class="modal-body">
           <div class="form-group">
-            <label class="form-label">Name (ID) *</label>
+            <label class="form-label">Identificador interno *</label>
             <input id="material-type-name" type="text" required value="${materialTypeModal.name || ''}" class="form-input" placeholder="brand_books" />
           </div>
           
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label">Display Name (English) *</label>
-              <input id="material-type-display-en" type="text" required value="${materialTypeModal.display_name_en || materialTypeModal.display_name || ''}" class="form-input" placeholder="Brand Books" />
+              <label class="form-label">Nombre en inglés *</label>
+              <input id="material-type-display-en" type="text" required value="${materialTypeModal.display_name_en || materialTypeModal.display_name || ''}" class="form-input" placeholder="Guías de marca" />
             </div>
             
             <div class="form-group">
-              <label class="form-label">Display Name (Spanish)</label>
+              <label class="form-label">Nombre en español</label>
               <input id="material-type-display-es" type="text" value="${materialTypeModal.display_name_es || materialTypeModal.display_name || ''}" class="form-input" placeholder="Guías de Marca" />
             </div>
           </div>
           
           <div class="form-group">
-            <label class="form-label">Description</label>
-            <textarea id="material-type-description" rows="3" class="form-input" placeholder="Category description">${materialTypeModal.description || ''}</textarea>
+            <label class="form-label">Descripción</label>
+            <textarea id="material-type-description" rows="3" class="form-input" placeholder="Descripción de la categoría">${materialTypeModal.description || ''}</textarea>
           </div>
           
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label">Icon (FontAwesome) *</label>
+              <label class="form-label">Icono (Font Awesome) *</label>
               <input id="material-type-icon" type="text" required value="${materialTypeModal.icon || 'fa-file'}" class="form-input" placeholder="fa-file-pdf" />
               <small style="color: var(--gray-600); font-size: 0.75rem;">
-                <i class="fas ${materialTypeModal.icon || 'fa-file'}"></i> Preview
-                | <a href="https://fontawesome.com/icons" target="_blank">Browse icons</a>
+                <i class="fas ${materialTypeModal.icon || 'fa-file'}"></i> Vista previa
+                | <a href="https://fontawesome.com/icons" target="_blank">Ver iconos</a>
               </small>
             </div>
             
             <div class="form-group">
-              <label class="form-label">Sort Order</label>
+              <label class="form-label">Orden</label>
               <input id="material-type-sort-order" type="number" value="${materialTypeModal.sort_order || 999}" class="form-input" min="0" />
             </div>
           </div>
           
           <div class="modal-footer">
-            <button type="button" onclick="closeMaterialTypeModal()" class="btn-secondary">Cancel</button>
+            <button type="button" onclick="closeMaterialTypeModal()" class="btn-secondary">Cancelar</button>
             <button type="submit" class="btn-primary">
               <i class="fas fa-save"></i>
-              ${materialTypeModal.id ? 'Update' : 'Create'} Category
+              ${materialTypeModal.id ? 'Guardar' : 'Crear categoría'}
             </button>
           </div>
         </form>
@@ -3796,41 +3769,54 @@ const renderMaterialTypeModal = () => {
 
 const renderPasswordModal = () => {
   if (!passwordModal) return ''
+  const generated = passwordModal.generated
   
   return `
     <div class="modal-overlay" onclick="closePasswordModal()">
-      <div class="modal-content" onclick="event.stopPropagation()" style="max-width: 400px;">
+      <div class="modal-content" onclick="event.stopPropagation()" style="max-width: 420px;">
         <div class="modal-header">
-          <h3 class="modal-title">Manage Password</h3>
-          <button onclick="closePasswordModal()" class="modal-close">
+          <h3 class="modal-title">Contraseña${passwordModal.userName ? ' · ' + adEscape(passwordModal.userName) : ''}</h3>
+          <button onclick="closePasswordModal()" class="modal-close" aria-label="Cerrar">
             <i class="fas fa-times"></i>
           </button>
         </div>
         
         <form onsubmit="handlePasswordChange(event)" class="modal-body">
-          <div class="form-group">
-            <label class="form-label">Current Password</label>
-            <div style="padding: 0.75rem; background: #f8f9fa; border-radius: 8px; font-family: monospace; font-size: 0.875rem; color: var(--gray-900);">
-              ${passwordModal.currentPassword}
+          <p style="margin: 0 0 1rem; color: var(--gray-600, #555); font-size: 0.875rem; line-height: 1.5;">
+            <i class="fas fa-lock" aria-hidden="true"></i>
+            Las contraseñas se guardan cifradas y no se pueden ver. Puedes poner una nueva o generar una.
+          </p>
+          ${generated ? `
+            <div class="form-group">
+              <label class="form-label">Nueva contraseña generada (solo se muestra ahora)</label>
+              <div style="display:flex; gap:.5rem; align-items:center;">
+                <code style="flex:1; padding: 0.75rem; background: #f4f6f8; border-radius: 8px; font-size: 0.95rem; user-select: all;">${adEscape(generated)}</code>
+                <button type="button" class="btn-secondary" onclick="copyGeneratedPassword()"><i class="fas fa-copy"></i> Copiar</button>
+              </div>
             </div>
-          </div>
+          ` : ''}
           
           <div class="form-group">
-            <label class="form-label">New Password</label>
+            <label class="form-label" for="new-password">Poner una contraseña concreta</label>
             <input 
               id="new-password" 
               type="text" 
               required
+              minlength="6"
+              autocomplete="new-password"
               class="form-input"
-              placeholder="Enter new password"
+              placeholder="Mínimo 6 caracteres, sin espacios"
             />
           </div>
           
           <div class="modal-footer">
-            <button type="button" onclick="closePasswordModal()" class="btn-secondary">Cancel</button>
+            <button type="button" onclick="handleGeneratePassword()" class="btn-secondary">
+              <i class="fas fa-dice"></i>
+              Generar una
+            </button>
             <button type="submit" class="btn-primary">
               <i class="fas fa-save"></i>
-              Update Password
+              Guardar
             </button>
           </div>
         </form>
@@ -3845,7 +3831,7 @@ const renderUserActivityDetails = () => {
   
   if (!selectedUser) {
     return `<div style="text-align: center; padding: 4rem 2rem;">
-      <p style="color: #718096;">User not found</p>
+      <p style="color: #718096;">Usuario no encontrado</p>
     </div>`
   }
   
@@ -3884,15 +3870,15 @@ const renderUserActivityDetails = () => {
     <!-- Summary Cards -->
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem;">
       <div style="background: white; padding: 1.5rem; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); border-left: 4px solid #667eea;">
-        <div style="font-size: 0.875rem; color: var(--gray-600); margin-bottom: 0.5rem;">Total Events</div>
+        <div style="font-size: 0.875rem; color: var(--gray-600); margin-bottom: 0.5rem;">Eventos</div>
         <div style="font-size: 2rem; font-weight: 700; color: var(--gray-900);">${userDetailHistory.length}</div>
       </div>
       <div style="background: white; padding: 1.5rem; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); border-left: 4px solid #667eea;">
-        <div style="font-size: 0.875rem; color: var(--gray-600); margin-bottom: 0.5rem;">Views</div>
+        <div style="font-size: 0.875rem; color: var(--gray-600); margin-bottom: 0.5rem;">Vistas</div>
         <div style="font-size: 2rem; font-weight: 700; color: var(--gray-900);">${selectedUser.views || 0}</div>
       </div>
       <div style="background: white; padding: 1.5rem; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); border-left: 4px solid #f5576c;">
-        <div style="font-size: 0.875rem; color: var(--gray-600); margin-bottom: 0.5rem;">Downloads</div>
+        <div style="font-size: 0.875rem; color: var(--gray-600); margin-bottom: 0.5rem;">Descargas</div>
         <div style="font-size: 2rem; font-weight: 700; color: var(--gray-900);">${selectedUser.downloads || 0}</div>
       </div>
       <div style="background: white; padding: 1.5rem; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); border-left: 4px solid #43e97b;">
@@ -3913,7 +3899,7 @@ const renderUserActivityDetails = () => {
       </h2>
       
       ${userDetailHistory.length === 0 ? `
-        <p style="text-align: center; color: #718096; padding: 2rem;">No activity recorded in this period</p>
+        <p style="text-align: center; color: #718096; padding: 2rem;">Sin actividad en este periodo</p>
       ` : `
         <div style="position: relative;">
           ${sortedDates.map(date => {
@@ -4232,9 +4218,9 @@ const renderAnalyticsPage = () => {
       <div>
         <h1 class="page-title">
           <i class="fas fa-chart-line"></i>
-          Analytics Dashboard
+          Actividad
         </h1>
-        <p class="page-subtitle">Track asset views and downloads</p>
+        <p class="page-subtitle">Visualizaciones y descargas de materiales.</p>
       </div>
       
       <div class="page-actions">
@@ -4243,10 +4229,10 @@ const renderAnalyticsPage = () => {
           class="btn-secondary"
           style="padding: 0.75rem 1rem; border: 1px solid #cbd5e0; border-radius: 8px; background: white;"
         >
-          <option value="7" ${selectedPeriod === 7 ? 'selected' : ''}>Last 7 days</option>
-          <option value="30" ${selectedPeriod === 30 ? 'selected' : ''}>Last 30 days</option>
-          <option value="90" ${selectedPeriod === 90 ? 'selected' : ''}>Last 90 days</option>
-          <option value="365" ${selectedPeriod === 365 ? 'selected' : ''}>Last 12 months</option>
+          <option value="7" ${selectedPeriod === 7 ? 'selected' : ''}>Últimos 7 días</option>
+          <option value="30" ${selectedPeriod === 30 ? 'selected' : ''}>Últimos 30 días</option>
+          <option value="90" ${selectedPeriod === 90 ? 'selected' : ''}>Últimos 90 días</option>
+          <option value="365" ${selectedPeriod === 365 ? 'selected' : ''}>Últimos 12 meses</option>
         </select>
       </div>
     </div>
@@ -4254,7 +4240,7 @@ const renderAnalyticsPage = () => {
     ${!stats ? `
       <div style="text-align: center; padding: 4rem 2rem;">
         <i class="fas fa-chart-line" style="font-size: 4rem; color: #cbd5e0; margin-bottom: 1rem;"></i>
-        <p style="color: #718096; font-size: 1.1rem; margin-bottom: 2rem;">Loading analytics data...</p>
+        <p style="color: #718096; font-size: 1.1rem; margin-bottom: 2rem;">Cargando la actividad…</p>
       </div>
     ` : `
       <!-- Stats Cards -->
@@ -4263,7 +4249,7 @@ const renderAnalyticsPage = () => {
           <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem;">
             <i class="fas fa-eye" style="font-size: 2rem; opacity: 0.9;"></i>
             <div>
-              <div style="font-size: 0.875rem; opacity: 0.9;">Total Views</div>
+              <div style="font-size: 0.875rem; opacity: 0.9;">Visualizaciones</div>
               <div style="font-size: 2rem; font-weight: 700;">${stats.total_views || 0}</div>
             </div>
           </div>
@@ -4273,7 +4259,7 @@ const renderAnalyticsPage = () => {
           <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem;">
             <i class="fas fa-download" style="font-size: 2rem; opacity: 0.9;"></i>
             <div>
-              <div style="font-size: 0.875rem; opacity: 0.9;">Total Downloads</div>
+              <div style="font-size: 0.875rem; opacity: 0.9;">Descargas</div>
               <div style="font-size: 2rem; font-weight: 700;">${stats.total_downloads || 0}</div>
             </div>
           </div>
@@ -4283,7 +4269,7 @@ const renderAnalyticsPage = () => {
           <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem;">
             <i class="fas fa-users" style="font-size: 2rem; opacity: 0.9;"></i>
             <div>
-              <div style="font-size: 0.875rem; opacity: 0.9;">Unique Users</div>
+              <div style="font-size: 0.875rem; opacity: 0.9;">Usuarios únicos</div>
               <div style="font-size: 2rem; font-weight: 700;">${stats.unique_users || 0}</div>
             </div>
           </div>
@@ -4293,7 +4279,7 @@ const renderAnalyticsPage = () => {
           <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem;">
             <i class="fas fa-images" style="font-size: 2rem; opacity: 0.9;"></i>
             <div>
-              <div style="font-size: 0.875rem; opacity: 0.9;">Assets Accessed</div>
+              <div style="font-size: 0.875rem; opacity: 0.9;">Materiales con actividad</div>
               <div style="font-size: 2rem; font-weight: 700;">${stats.assets_accessed || 0}</div>
             </div>
           </div>
@@ -4304,23 +4290,23 @@ const renderAnalyticsPage = () => {
       <div style="background: white; border-radius: 12px; padding: 1.5rem; margin-bottom: 2rem; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
         <h2 style="font-size: 1.25rem; font-weight: 600; margin-bottom: 1rem; color: #1a202c;">
           <i class="fas fa-trophy" style="color: #f59e0b;"></i>
-          Top 10 Most Viewed Assets
+          Los 10 materiales más vistos
         </h2>
         ${topAssets.length === 0 ? `
-          <p style="text-align: center; color: #718096; padding: 2rem;">No data available</p>
+          <p style="text-align: center; color: #718096; padding: 2rem;">Sin datos</p>
         ` : `
           <div style="overflow-x: auto;">
             <table class="data-table">
               <thead>
                 <tr>
                   <th style="width: 50px;">#</th>
-                  <th>Asset Title</th>
-                  <th>Brand</th>
+                  <th>Material</th>
+                  <th>Línea</th>
                   <th style="width: 120px; text-align: center;">
-                    <i class="fas fa-eye"></i> Views
+                    <i class="fas fa-eye"></i> Vistas
                   </th>
                   <th style="width: 120px; text-align: center;">
-                    <i class="fas fa-download"></i> Downloads
+                    <i class="fas fa-download"></i> Descargas
                   </th>
                 </tr>
               </thead>
@@ -4360,7 +4346,7 @@ const renderAnalyticsPage = () => {
           </span>
         </div>
         ${!state.analyticsData.usersHistory || state.analyticsData.usersHistory.length === 0 ? `
-          <p style="text-align: center; color: #718096; padding: 2rem;">No detailed activity data available</p>
+          <p style="text-align: center; color: #718096; padding: 2rem;">Sin detalle de actividad</p>
         ` : `
           <div style="overflow-x: auto;">
             ${state.analyticsData.usersHistory.map(user => {
@@ -4381,11 +4367,11 @@ const renderAnalyticsPage = () => {
                     </div>
                     <div style="display: flex; align-items: center; gap: 2rem;">
                       <div style="text-align: center;">
-                        <div style="font-size: 0.75rem; color: #718096; text-transform: uppercase;">Views</div>
+                        <div style="font-size: 0.75rem; color: #718096; text-transform: uppercase;">Vistas</div>
                         <div style="font-size: 1.25rem; font-weight: 700; color: #667eea;">${user.views || 0}</div>
                       </div>
                       <div style="text-align: center;">
-                        <div style="font-size: 0.75rem; color: #718096; text-transform: uppercase;">Downloads</div>
+                        <div style="font-size: 0.75rem; color: #718096; text-transform: uppercase;">Descargas</div>
                         <div style="font-size: 1.25rem; font-weight: 700; color: #f5576c;">${user.downloads || 0}</div>
                       </div>
                       <div style="text-align: center;">
@@ -4403,11 +4389,11 @@ const renderAnalyticsPage = () => {
                         <table class="data-table">
                           <thead>
                             <tr>
-                              <th style="width: 140px;">Date & Time</th>
+                              <th style="width: 140px;">Fecha y hora</th>
                               <th style="width: 100px; text-align: center;">Action</th>
-                              <th>Asset</th>
-                              <th>Brand</th>
-                              <th>Type</th>
+                              <th>Material</th>
+                              <th>Línea</th>
+                              <th>Tipo</th>
                               <th style="width: 150px;">IP Address</th>
                             </tr>
                           </thead>
@@ -4444,12 +4430,12 @@ const renderAnalyticsPage = () => {
                         </table>
                         
                         <div style="margin-top: 1rem; padding: 1rem; background: #f7fafc; border-radius: 6px; font-size: 0.875rem; color: #4a5568;">
-                          <strong>Total Events:</strong> ${user.events.length} | 
-                          <strong>Views:</strong> ${user.events.filter(e => e.event_type === 'view').length} | 
-                          <strong>Downloads:</strong> ${user.events.filter(e => e.event_type === 'download').length}
+                          <strong>Eventos:</strong> ${user.events.length} | 
+                          <strong>Vistas:</strong> ${user.events.filter(e => e.event_type === 'view').length} | 
+                          <strong>Descargas:</strong> ${user.events.filter(e => e.event_type === 'download').length}
                         </div>
                       ` : `
-                        <p style="text-align: center; color: #718096; padding: 2rem;">No events recorded for this user</p>
+                        <p style="text-align: center; color: #718096; padding: 2rem;">Sin actividad de este usuario</p>
                       `}
                     </div>
                   ` : ''}
@@ -4467,18 +4453,18 @@ const renderAnalyticsPage = () => {
           Activity by Brand
         </h2>
         ${brandActivity.length === 0 ? `
-          <p style="text-align: center; color: #718096; padding: 2rem;">No brand activity data</p>
+          <p style="text-align: center; color: #718096; padding: 2rem;">Sin actividad por línea</p>
         ` : `
           <div style="overflow-x: auto;">
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Brand</th>
+                  <th>Línea</th>
                   <th style="width: 150px; text-align: center;">
-                    <i class="fas fa-eye"></i> Views
+                    <i class="fas fa-eye"></i> Vistas
                   </th>
                   <th style="width: 150px; text-align: center;">
-                    <i class="fas fa-download"></i> Downloads
+                    <i class="fas fa-download"></i> Descargas
                   </th>
                   <th style="width: 150px; text-align: center;">Conversion Rate</th>
                 </tr>
@@ -4517,23 +4503,23 @@ const renderAnalyticsPage = () => {
           </span>
         </h2>
         ${allAssets.length === 0 ? `
-          <p style="text-align: center; color: #718096; padding: 2rem;">No assets data</p>
+          <p style="text-align: center; color: #718096; padding: 2rem;">Sin datos de materiales</p>
         ` : `
           <div style="overflow-x: auto;">
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Asset</th>
-                  <th>Brand</th>
-                  <th>Material Type</th>
+                  <th>Material</th>
+                  <th>Línea</th>
+                  <th>Categoría</th>
                   <th style="width: 100px; text-align: center;">
-                    <i class="fas fa-eye"></i> Views
+                    <i class="fas fa-eye"></i> Vistas
                   </th>
                   <th style="width: 100px; text-align: center;">
-                    <i class="fas fa-download"></i> Downloads
+                    <i class="fas fa-download"></i> Descargas
                   </th>
                   <th style="width: 100px; text-align: center;">Rate</th>
-                  <th style="width: 150px;">Last Activity</th>
+                  <th style="width: 150px;">Última actividad</th>
                 </tr>
               </thead>
               <tbody>
@@ -4812,22 +4798,23 @@ const render = () => {
   
   switch (state.currentPage) {
     case 'dashboard':
-      pageContent = renderDashboard()
+      pageContent = window.BCAdmin?.home ? BCAdmin.renderPage('dashboard') : renderDashboard()
       break
     case 'assets':
-      pageContent = renderAssetsPage()
+      pageContent = window.BCAdmin?.lib ? BCAdmin.renderPage('assets') : renderAssetsPage()
       break
     case 'instructions':
-      pageContent = renderInstructionsPage()
+      pageContent = window.BCAdmin?.lib ? BCAdmin.renderPage('instructions') : renderInstructionsPage()
       break
     case 'users':
-      pageContent = renderUsersPage()
+      // v2: users with filters, countries and invitation links (admin-people.js)
+      pageContent = window.BCAdmin ? BCAdmin.renderPage('users') : renderUsersPage()
       break
     case 'brands':
-      pageContent = renderBrandsPage()
+      pageContent = window.BCAdmin?.tax ? BCAdmin.renderPage('brands') : renderBrandsPage()
       break
     case 'categories':
-      pageContent = renderCategoriesPage()
+      pageContent = window.BCAdmin?.tax ? BCAdmin.renderPage('categories') : renderCategoriesPage()
       break
     case 'analytics':
       pageContent = renderAnalyticsPage()
@@ -4836,7 +4823,15 @@ const render = () => {
       pageContent = renderReportsPage()
       break
     case 'labels':
-      pageContent = renderLabelsPage()
+      pageContent = window.BCAdmin?.tax ? BCAdmin.renderPage('labels') : renderLabelsPage()
+      break
+    case 'quality':
+    case 'kits':
+    case 'digest':
+    case 'roles':
+    case 'geo':
+    case 'zone':
+      pageContent = window.BCAdmin ? BCAdmin.renderPage(state.currentPage) : ''
       break
   }
   
@@ -4857,7 +4852,7 @@ const render = () => {
       <div class="loading-overlay">
         <div class="loading-spinner">
           <div class="spinner"></div>
-          <p style="color: var(--gray-700); font-weight: 500;">Loading...</p>
+          <p style="color: var(--gray-700); font-weight: 500;">Cargando…</p>
         </div>
       </div>
     ` : ''}
@@ -4874,6 +4869,7 @@ const render = () => {
   if (state.currentPage === 'reports' && state.reportsData.data && !state.reportsData.loading) {
     requestAnimationFrame(() => drawReportsCharts())
   }
+  window.BCAdmin?.afterRender?.()
 }
 
 // NEW FUNCTION: Render modals independently
@@ -4936,7 +4932,7 @@ const copyAssetLink = (assetId) => {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(assetUrl)
       .then(() => {
-        showNotification('✅ Link copied to clipboard!', 'success')
+        showNotification('Enlace copiado', 'success')
       })
       .catch(() => {
         // Fallback
@@ -4954,7 +4950,7 @@ const copyBrandLink = (brandName) => {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(brandUrl)
       .then(() => {
-        showNotification('✅ Brand link copied to clipboard!', 'success')
+        showNotification('Enlace de la línea copiado', 'success')
       })
       .catch(() => {
         // Fallback
@@ -4967,15 +4963,9 @@ const copyBrandLink = (brandName) => {
 
 const trackDownload = async (assetId) => {
   try {
-    const userId = state.currentUser?.id
-    if (!userId) {
-      console.warn('No user ID found for tracking')
-      return
-    }
-    
+    if (!state.currentUser) return
     await axios.post('/api/analytics/track/download', {
-      assetId: parseInt(assetId),
-      userId: parseInt(userId)
+      assetId: parseInt(assetId)
     })
     
     console.log('✅ Download tracked:', assetId)
@@ -4995,7 +4985,7 @@ const fallbackCopy = (text) => {
   
   try {
     document.execCommand('copy')
-    showNotification('✅ Link copied to clipboard!', 'success')
+    showNotification('Enlace copiado', 'success')
   } catch (err) {
     showNotification('❌ Failed to copy link', 'error')
   }

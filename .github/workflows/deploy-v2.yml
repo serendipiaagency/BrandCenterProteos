@@ -1,0 +1,49 @@
+name: Deploy V2 (staging) to Cloudflare Pages
+
+# Only fires on pushes to the "v2" branch. Deliberately separate from
+# deploy.yml (which only listens on "main") so nothing on this branch can
+# ever reach production, even accidentally.
+on:
+  push:
+    branches:
+      - v2
+
+jobs:
+  deploy:
+    name: Deploy V2
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      # This branch keeps production's wrangler.jsonc (so merging into main
+      # can't point production at the test data); v2 deploys with its own
+      # bindings from wrangler.v2.jsonc.
+      - name: Use the v2 bindings (test database and bucket)
+        run: |
+          cp wrangler.v2.jsonc wrangler.jsonc
+          grep -q '"database_id": "fadbf73f-a6bd-4173-8c9e-c08ce0c892a9"' wrangler.jsonc
+          grep -q '"bucket_name": "brand-portal-assets-v2"' wrangler.jsonc
+          if grep -q 'c601bc0d-52e3-4b45-bc22-1683580c7c7e' wrangler.jsonc; then echo "v2 must not use the production database" && exit 1; fi
+
+      - name: Build
+        run: npm run build
+
+      # Deploys to a separate Cloudflare Pages project, with its own
+      # auto-assigned *.pages.dev domain (no DNS changes needed).
+      - name: Deploy to Cloudflare Pages (v2 project)
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=brandcenter-pbserum-v2
+          gitHubToken: ${{ secrets.GITHUB_TOKEN }}

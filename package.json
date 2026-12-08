@@ -13,7 +13,8 @@
     "db:seed": "wrangler d1 execute webapp-production --local --file=./seed.sql",
     "db:reset": "rm -rf .wrangler/state/v3/d1 && npm run db:migrate:local && npm run db:seed",
     "clean-port": "fuser -k 3000/tcp 2>/dev/null || true",
-    "test:multi-brand": "node scripts/regression-multi-brand-filter.mjs"
+    "test:multi-brand": "node scripts/regression-multi-brand-filter.mjs",
+    "sync:prod-to-v2": "node scripts/sync-prod-to-v2.mjs"
   },
   "dependencies": {
     "@mailchimp/mailchimp_marketing": "^3.0.80",
