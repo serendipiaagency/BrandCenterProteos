@@ -3,11 +3,6 @@ import { cors } from 'hono/cors'
 import { serveStatic } from 'hono/cloudflare-workers'
 import type { FC } from 'hono/jsx'
 import { changePasswordHTML } from './change-password-html'
-import { V2CatalogPage } from './v2-catalog-template'
-import { V2LoginPage } from './v2-login-template'
-import { V2InvitePage } from './v2-invite-template'
-import { registerV2Features } from './v2-features'
-import { registerV2People } from './v2-people'
 import { forgotPasswordHTML } from './forgot-password-html'
 import { resetPasswordHTML } from './reset-password-html'
 import * as XLSX from 'xlsx'
@@ -20,272 +15,17 @@ import {
   type MailchimpConfig,
   type MailchimpMember 
 } from './mailchimp'
-import {
-  hashPassword,
-  verifyPassword,
-  randomToken,
-  randomPassword,
-  createSessionToken,
-  verifySessionToken,
-  sessionCookie,
-  clearSessionCookie,
-  readCookie,
-  SESSION_COOKIE,
-  canSeeAsset,
-  isStaff,
-  can,
-  parseRegions,
-  loadTargeting,
-  verifyViewAsToken,
-  VIEW_AS_COOKIE,
-  type Permission,
-  type SessionUser,
-} from './security'
 
 // Type definitions
 type Bindings = {
   DB: D1Database
   R2: R2Bucket
-  // v2 only: production bucket, used ONLY by GET /api/files as a read-only
-  // fallback for files not (yet) in the v2 bucket. Never put/delete on it.
-  R2_PROD_READONLY?: R2Bucket
   RESEND_API_KEY?: string
   MAILCHIMP_API_KEY?: string
   MAILCHIMP_LIST_ID?: string
-  // Signs session tokens. Required: without it nobody can sign in.
-  SESSION_SECRET?: string
-  // Only for local development: return password-reset links in the API
-  // response when no email provider is configured. Never set in a deploy.
-  ALLOW_DEV_RESET?: string
 }
 
-type Variables = {
-  user: SessionUser | null
-}
-
-const app = new Hono<{ Bindings: Bindings; Variables: Variables }>()
-
-// ============================================
-// Sessions + access control
-// ============================================
-// A session is a signed token (see src/security.ts) sent either as
-// "Authorization: Bearer <token>" or in the HttpOnly bc_session cookie. The
-// user is always loaded from the database, so deactivating an account or
-// changing its role takes effect on the next request.
-const SESSION_TTL_LONG = 60 * 60 * 24 * 30 // "remember me" / admin panel
-const SESSION_TTL_SHORT = 60 * 60 * 12
-
-async function buildSessionUser(c: any, userId: number): Promise<SessionUser | null> {
-  // The role key lives in user_roles (v2); users.role is the classic value.
-  const row: any = await c.env.DB.prepare(`
-    SELECT u.id, u.email, u.name, COALESCE(ur.role_key, u.role) AS role, u.region, u.country, u.language, u.brands_access
-    FROM users u LEFT JOIN user_roles ur ON ur.user_id = u.id
-    WHERE u.id = ? AND u.active = 1
-  `).bind(userId).first().catch(() =>
-    c.env.DB.prepare('SELECT id, email, name, role, region, country, language, brands_access FROM users WHERE id = ? AND active = 1').bind(userId).first(),
-  )
-  if (!row) return null
-  let brandsAccess: number[] = []
-  try {
-    const parsed = typeof row.brands_access === 'string' ? JSON.parse(row.brands_access) : row.brands_access
-    brandsAccess = Array.isArray(parsed) ? parsed.map(Number) : []
-  } catch {
-    brandsAccess = []
-  }
-  const [role, countries, state] = await Promise.all([
-    c.env.DB.prepare('SELECT permissions, scope FROM roles WHERE key = ?').bind(row.role).first().catch(() => null),
-    c.env.DB.prepare('SELECT country_code FROM user_countries WHERE user_id = ?').bind(row.id).all().catch(() => ({ results: [] })),
-    c.env.DB.prepare('SELECT material_languages FROM user_state WHERE user_id = ?').bind(row.id).first().catch(() => null),
-  ])
-  let permissions: string[] = []
-  try {
-    permissions = role ? JSON.parse(String(role.permissions || '[]')) : []
-  } catch {
-    permissions = []
-  }
-  // Safety net if the roles table is missing: the two built-in staff roles.
-  if (!role && row.role === 'admin') permissions = ['catalog.all', 'assets.manage', 'assets.delete', 'taxonomy.manage', 'users.view', 'users.manage', 'roles.manage', 'analytics.view', 'comms.manage', 'users.view_as']
-  if (!role && row.role === 'marketing') permissions = ['catalog.all', 'assets.manage', 'assets.delete']
-  let materialLanguages: string[] = []
-  try {
-    materialLanguages = state?.material_languages ? JSON.parse(String(state.material_languages)) : []
-  } catch {
-    materialLanguages = []
-  }
-  return {
-    ...row,
-    brandsAccess,
-    regions: parseRegions(row.region),
-    countries: (countries.results || []).map((r: any) => String(r.country_code)),
-    permissions,
-    scope: role?.scope === 'zone' ? 'zone' : 'all',
-    materialLanguages,
-    impersonatedBy: null,
-  }
-}
-
-async function loadSessionUser(c: any): Promise<SessionUser | null> {
-  const secret = c.env.SESSION_SECRET
-  if (!secret) return null
-  const bearer = c.req.header('Authorization')?.replace(/^Bearer\s+/i, '')
-  const cookie = readCookie(c.req.header('Cookie'), SESSION_COOKIE)
-  const userId = (await verifySessionToken(secret, bearer)) ?? (await verifySessionToken(secret, cookie))
-  if (!userId) return null
-  const user = await buildSessionUser(c, userId)
-  if (!user) return null
-
-  // "Ver como usuario": honoured only for the actor who started it, while
-  // they still have the permission and the viewed user is in their scope.
-  const viewAs = await verifyViewAsToken(secret, readCookie(c.req.header('Cookie'), VIEW_AS_COOKIE))
-  if (viewAs && viewAs.actorId === user.id && can(user, 'users.view_as')) {
-    const target = await buildSessionUser(c, viewAs.targetId)
-    if (target && (await inScope(c, user, target))) return { ...target, impersonatedBy: { id: user.id, name: user.name } }
-  }
-  return user
-}
-
-// Zone-scoped roles (area managers) only reach distributors/agencies whose
-// countries overlap their own.
-async function inScope(c: any, actor: SessionUser, target: { id: number; role: string; countries?: string[] }): Promise<boolean> {
-  if (actor.scope !== 'zone') return true
-  if (!['distributor', 'agency'].includes(target.role)) return false
-  let countries = target.countries
-  if (!countries) {
-    const { results } = await c.env.DB.prepare('SELECT country_code FROM user_countries WHERE user_id = ?').bind(target.id).all()
-    countries = (results || []).map((r: any) => String(r.country_code))
-  }
-  return countries.some((cc) => actor.countries.includes(cc))
-}
-
-function publicUserPayload(user: any) {
-  let brandsAccess: number[] = []
-  try {
-    brandsAccess = typeof user.brands_access === 'string' ? JSON.parse(user.brands_access) : (user.brands_access || [])
-  } catch {
-    brandsAccess = []
-  }
-  return {
-    id: user.id,
-    email: user.email,
-    name: user.name,
-    role: user.role,
-    region: user.region,
-    country: user.country,
-    language: user.language,
-    brands_access: brandsAccess,
-    permissions: user.permissions || [],
-    scope: user.scope || 'all',
-    countries: user.countries || [],
-    material_languages: user.materialLanguages || [],
-    impersonated_by: user.impersonatedBy || null,
-  }
-}
-
-// Issues a session: signed token in the JSON body (for Authorization
-// headers) and the same token in an HttpOnly cookie (for file downloads).
-async function startSession(c: any, userId: number, remember: boolean) {
-  const ttl = remember ? SESSION_TTL_LONG : SESSION_TTL_SHORT
-  const token = await createSessionToken(c.env.SESSION_SECRET, userId, ttl)
-  c.header('Set-Cookie', sessionCookie(token, remember ? ttl : null))
-  return token
-}
-
-// Checks a password and silently upgrades legacy plain-text storage.
-async function checkPasswordAndUpgrade(c: any, user: any, password: string): Promise<boolean> {
-  const { ok, needsRehash } = await verifyPassword(String(password || ''), user.password_hash)
-  if (ok && needsRehash) {
-    await c.env.DB.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(await hashPassword(String(password).trim()), user.id).run()
-  }
-  return ok
-}
-
-// Who may call what. Anything not listed as public needs a session;
-// writes need staff (admin/marketing); people, mail, analytics and
-// reports need admin.
-// 'public', 'user' (any session) or a permission. `allScope` means the
-// permission must also cover every country (not just an area manager's zone).
-type Access = { need: 'public' | 'user' | Permission; allScope?: boolean }
-const PUBLIC_ENDPOINTS = new Set([
-  'POST /api/auth/login',
-  'POST /api/auth/logout',
-  'POST /api/auth/forgot-password',
-  'GET /api/auth/verify-reset-token',
-  'POST /api/auth/reset-password',
-  'POST /api/auth/change-password',
-  'POST /api/public/login',
-  'POST /api/public/verify-token',
-  'POST /api/public/request',
-  'POST /api/auth/view-as/stop',
-])
-
-function requiredAccess(method: string, path: string): Access {
-  const write = method !== 'GET'
-  if (PUBLIC_ENDPOINTS.has(`${method} ${path}`)) return { need: 'public' }
-  if (path.startsWith('/api/public/invite/')) return { need: 'public' }
-  if (path.startsWith('/api/files/')) return { need: 'public' } // the route checks access itself
-  if (path.startsWith('/api/analytics/track/')) return { need: 'user' }
-  // New people/roles/geo APIs are zone-aware (checked in the routes).
-  if (path.startsWith('/api/people')) return { need: write ? 'users.manage' : 'users.view' }
-  if (path.startsWith('/api/roles')) return { need: write ? 'roles.manage' : 'users.view' }
-  if (path.startsWith('/api/geo')) return write ? { need: 'taxonomy.manage' } : { need: 'user' }
-  if (path.startsWith('/api/admin/view-as')) return { need: 'users.view_as' }
-  if (path.startsWith('/api/admin/zone-stats')) return { need: 'analytics.view' }
-  if (path.startsWith('/api/admin/digest')) return { need: 'comms.manage', allScope: true }
-  if (path.startsWith('/api/admin/catalog-quality')) return { need: 'assets.manage' }
-  if (path.startsWith('/api/admin/classification')) return { need: 'taxonomy.manage', allScope: true }
-  if (path.startsWith('/api/admin/')) return { need: 'assets.manage' }
-  // Older endpoints are not zone-aware: whole-organisation roles only.
-  if (/^\/api\/users\/sync-mailchimp/.test(path)) return { need: 'comms.manage', allScope: true }
-  if (/^\/api\/users(\/|$)/.test(path)) return { need: write ? 'users.manage' : 'users.view', allScope: true }
-  if (/^\/api\/(resend|mailchimp)(\/|$)/.test(path)) return { need: 'comms.manage', allScope: true }
-  if (/^\/api\/(reports|analytics)(\/|$)/.test(path)) return { need: 'analytics.view', allScope: true }
-  if (/^\/api\/kits(\/|$)/.test(path) && write) return { need: 'assets.manage' }
-  if (!write) return { need: 'user' }
-  if (/^\/api\/(brands|material-types|labels)(\/|$)/.test(path)) return { need: 'taxonomy.manage' }
-  if (method === 'DELETE' && /^\/api\/assets(\/|$)/.test(path)) return { need: 'assets.delete' }
-  if (/^\/api\/(assets|upload)(\/|$)/.test(path)) return { need: 'assets.manage' }
-  return { need: 'user' }
-}
-
-// Requests authenticated only by the cookie (not a header) must come from
-// this same site when they change something — blocks cross-site forgery.
-function isSameOriginWrite(c: any): boolean {
-  const source = c.req.header('Origin') || c.req.header('Referer')
-  if (!source) return false
-  try {
-    return new URL(source).host === new URL(c.req.url).host
-  } catch {
-    return false
-  }
-}
-
-app.use('/api/*', async (c, next) => {
-  if (c.req.method === 'OPTIONS') return next() // CORS preflight carries no credentials
-  const user = await loadSessionUser(c)
-  c.set('user', user)
-  const access = requiredAccess(c.req.method, c.req.path)
-  if (access.need === 'public') return next()
-  if (!user) return c.json({ error: 'Not authenticated' }, 401)
-  const viaHeader = /^Bearer\s+/i.test(c.req.header('Authorization') || '')
-  if (c.req.method !== 'GET' && !viaHeader && !isSameOriginWrite(c)) {
-    return c.json({ error: 'Cross-site request blocked' }, 403)
-  }
-  // While viewing as someone, nothing can be changed (views and downloads
-  // aren't recorded either), except leaving that mode.
-  if (user.impersonatedBy && c.req.method !== 'GET') {
-    if (c.req.path.startsWith('/api/analytics/track/')) return c.json({ success: true, skipped: 'view-as' })
-    if (!c.req.path.startsWith('/api/admin/view-as') && c.req.path !== '/api/auth/logout') {
-      return c.json({ error: 'Read-only while viewing as another user' }, 403)
-    }
-  }
-  if (access.need !== 'user') {
-    // Permission checks use the real (actor) account during "view as".
-    const actor = user.impersonatedBy ? await buildSessionUser(c, user.impersonatedBy.id) : user
-    if (!actor || !can(actor, access.need)) return c.json({ error: 'Forbidden' }, 403)
-    if (access.allScope && actor.scope !== 'all') return c.json({ error: 'Forbidden' }, 403)
-  }
-  return next()
-})
+const app = new Hono<{ Bindings: Bindings }>()
 
 // GLOBAL MIDDLEWARE: Disable ALL caching on ALL responses
 app.use('*', async (c, next) => {
@@ -297,11 +37,6 @@ app.use('*', async (c, next) => {
 
 // Enable CORS
 app.use('/api/*', cors())
-
-// v2: favorites, kits, digest preview, catalog quality (src/v2-features.ts)
-registerV2Features(app)
-// v2: people, roles, countries, targeting, invitations, view-as, zone metrics
-registerV2People(app, { startSession, buildSessionUser, publicUserPayload })
 
 // Serve static files
 app.use('/static/*', serveStatic({ root: './public' }))
@@ -343,19 +78,12 @@ app.post('/api/auth/login', async (c) => {
   if (!user) {
     return c.json({ error: 'Invalid credentials' }, 401)
   }
-
-  if (!c.env.SESSION_SECRET) {
-    console.error('SESSION_SECRET is not configured — sign-in disabled')
-    return c.json({ error: 'Sign-in is not available right now' }, 503)
-  }
-
-  // Verify password (hashed; legacy plain text is upgraded on success)
-  if (!(await checkPasswordAndUpgrade(c, user, password))) {
+  
+  // Verify password
+  if (user.password_hash !== password) {
     return c.json({ error: 'Invalid credentials' }, 401)
   }
-
-  const token = await startSession(c, user.id as number, true)
-
+  
   // Update last login
   await c.env.DB.prepare(`
     UPDATE users SET last_login = datetime('now') WHERE id = ?
@@ -366,29 +94,83 @@ app.post('/api/auth/login', async (c) => {
     INSERT INTO activity_log (user_id, action, details) 
     VALUES (?, 'login', ?)
   `).bind(user.id, JSON.stringify({ email })).run()
-
-  return c.json({
+  
+  return c.json({ 
     success: true,
-    token,
-    user: publicUserPayload({ ...(await buildSessionUser(c, user.id as number)), brands_access: (await buildSessionUser(c, user.id as number))?.brandsAccess })
+    user: {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      region: user.region,
+      country: user.country,
+      language: user.language,
+      brands_access: user.brands_access ? JSON.parse(user.brands_access as string) : []
+    }
   })
 })
 
-// Ends the session: clears the cookie (tokens held by scripts are simply
-// discarded client-side and expire on their own).
-app.post('/api/auth/logout', (c) => {
-  c.header('Set-Cookie', clearSessionCookie())
-  return c.json({ success: true })
+// Get current user info from localStorage userId
+app.get('/api/auth/me', async (c) => {
+  // Try to get userId from multiple sources
+  const userId = c.req.query('userId') || c.req.header('X-User-Id')
+  
+  if (!userId) {
+    return c.json({ error: 'Not authenticated' }, 401)
+  }
+  
+  const user = await c.env.DB.prepare(`
+    SELECT id, email, name, role, region, country, language, brands_access 
+    FROM users WHERE id = ? AND active = 1
+  `).bind(userId).first()
+  
+  if (!user) {
+    return c.json({ error: 'User not found' }, 404)
+  }
+  
+  return c.json({ 
+    user: {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      region: user.region,
+      country: user.country,
+      language: user.language,
+      brands_access: user.brands_access ? JSON.parse(user.brands_access as string) : []
+    }
+  })
 })
 
-// The signed-in user, from the verified session (never from a query
-// parameter — the old ?userId= let anyone be anyone).
-app.get('/api/auth/me', (c) => {
-  return c.json({ user: publicUserPayload({ ...c.get('user'), brands_access: c.get('user')!.brandsAccess }) })
-})
-
-app.get('/api/auth/session', (c) => {
-  return c.json({ user: publicUserPayload({ ...c.get('user'), brands_access: c.get('user')!.brandsAccess }) })
+app.get('/api/auth/session', async (c) => {
+  // In production, verify JWT token
+  const userId = c.req.query('userId')
+  
+  if (!userId) {
+    return c.json({ error: 'Not authenticated' }, 401)
+  }
+  
+  const user = await c.env.DB.prepare(`
+    SELECT id, email, name, role, region, country, language, brands_access 
+    FROM users WHERE id = ? AND active = 1
+  `).bind(userId).first()
+  
+  if (!user) {
+    return c.json({ error: 'User not found' }, 404)
+  }
+  
+  return c.json({ 
+    user: {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      region: user.region,
+      country: user.country,
+      language: user.language,
+      brands_access: user.brands_access ? JSON.parse(user.brands_access as string) : []
+    }
+  })
 })
 
 // Password Reset - Request token
@@ -414,7 +196,7 @@ app.post('/api/auth/forgot-password', async (c) => {
     }
     
     // Generate reset token (random string)
-    const token = randomToken()
+    const token = Math.random().toString(36).substring(2) + Date.now().toString(36) + Math.random().toString(36).substring(2)
     
     // Token expires in 1 hour
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString()
@@ -475,7 +257,7 @@ app.post('/api/auth/forgot-password', async (c) => {
     }
     
     // DEV ONLY: Include token in response if no Resend API key
-    if (!c.env.RESEND_API_KEY && c.env.ALLOW_DEV_RESET === 'true') {
+    if (!c.env.RESEND_API_KEY) {
       response.dev_token = token
       response.dev_reset_link = resetLink
     }
@@ -544,7 +326,7 @@ app.post('/api/auth/reset-password', async (c) => {
     
     // Check if token is valid and get user info
     const resetToken = await c.env.DB.prepare(`
-      SELECT prt.*, u.email, u.name
+      SELECT prt.*, u.email, u.name, u.password_hash as old_password
       FROM password_reset_tokens prt
       JOIN users u ON prt.user_id = u.id
       WHERE prt.token = ? AND prt.used = 0 AND prt.expires_at > datetime('now')
@@ -557,13 +339,13 @@ app.post('/api/auth/reset-password', async (c) => {
     // Record password change in history
     await c.env.DB.prepare(`
       INSERT INTO password_history (user_id, old_password, new_password, changed_by)
-      VALUES (?, NULL, '[cifrada]', NULL)
-    `).bind(resetToken.user_id).run()
+      VALUES (?, ?, ?, NULL)
+    `).bind(resetToken.user_id, resetToken.old_password, trimmedPassword).run()
     
     // Update user password and last_password_change
     await c.env.DB.prepare(`
       UPDATE users SET password_hash = ?, last_password_change = datetime('now') WHERE id = ?
-    `).bind(await hashPassword(trimmedPassword), resetToken.user_id).run()
+    `).bind(trimmedPassword, resetToken.user_id).run()
     
     // Mark token as used
     await c.env.DB.prepare(`
@@ -660,7 +442,7 @@ app.post('/api/auth/change-password', async (c) => {
     }
     
     // Verify current password (compare with trimmed version)
-    if (!(await verifyPassword(trimmedCurrent, user.password_hash)).ok) {
+    if (user.password_hash.trim() !== trimmedCurrent) {
       return c.json({ 
         success: false,
         message: 'Current password is incorrect' 
@@ -678,13 +460,13 @@ app.post('/api/auth/change-password', async (c) => {
     // Record password change in history
     await c.env.DB.prepare(`
       INSERT INTO password_history (user_id, old_password, new_password, changed_by)
-      VALUES (?, NULL, '[cifrada]', ?)
-    `).bind(user.id, user.id).run()
+      VALUES (?, ?, ?, ?)
+    `).bind(user.id, user.password_hash, trimmedNew, user.id).run()
     
     // Update user password and last_password_change
     await c.env.DB.prepare(`
       UPDATE users SET password_hash = ?, last_password_change = datetime('now') WHERE id = ?
-    `).bind(await hashPassword(trimmedNew), user.id).run()
+    `).bind(trimmedNew, user.id).run()
     
     // Send confirmation email
     if (c.env.RESEND_API_KEY) {
@@ -743,11 +525,21 @@ app.post('/api/auth/change-password', async (c) => {
 // ============================================
 
 app.get('/api/users', async (c) => {
-  // Admin-only route (see requiredAccess). Passwords are never returned.
-  const isAdmin = c.get('user')?.role === 'admin'
-  const { results } = await c.env.DB.prepare(
-    `SELECT id, email, name, role, region, country, distributor, language, brands_access, active, created_at, last_login, last_password_change FROM users ORDER BY created_at DESC`
-  ).all()
+  const currentUserId = c.req.query('currentUserId')
+  
+  // Verificar si es admin
+  const currentUser = await c.env.DB.prepare(`
+    SELECT role FROM users WHERE id = ?
+  `).bind(currentUserId).first()
+  
+  const isAdmin = currentUser && currentUser.role === 'admin'
+  
+  // Si es admin, incluir password_hash y last_password_change
+  const query = isAdmin 
+    ? `SELECT id, email, name, role, region, country, distributor, language, brands_access, password_hash, active, created_at, last_login, last_password_change FROM users ORDER BY created_at DESC`
+    : `SELECT id, email, name, role, region, country, distributor, language, brands_access, active, created_at, last_login FROM users ORDER BY created_at DESC`
+  
+  const { results } = await c.env.DB.prepare(query).all()
   
   return c.json({ users: results, isAdmin })
 })
@@ -957,8 +749,18 @@ app.get('/api/mailchimp/status', async (c) => {
 // Sync users to Mailchimp (bulk sync endpoint with pagination)
 app.post('/api/users/sync-mailchimp', async (c) => {
   try {
-    const user = c.get('user')
-    if (!can(user, 'comms.manage')) {
+    // Check if user is admin (use userId like other endpoints)
+    const userId = c.req.query('currentUserId') || c.req.header('X-User-Id')
+    
+    if (!userId) {
+      return c.json({ error: 'Unauthorized' }, 401)
+    }
+
+    const user = await c.env.DB.prepare(`
+      SELECT id, role FROM users WHERE id = ? AND active = 1
+    `).bind(userId).first()
+
+    if (!user || user.role !== 'admin') {
       return c.json({ error: 'Admin access required' }, 403)
     }
 
@@ -1048,7 +850,7 @@ app.post('/api/users', async (c) => {
     const data = await c.req.json()
     
     // Generate random password if not provided, then trim and validate
-    let password = String(data.password || randomPassword())
+    let password = data.password || Math.random().toString(36).slice(-12) + Math.random().toString(36).slice(-12).toUpperCase()
     password = password.trim()
     
     // Validate no spaces in password
@@ -1061,7 +863,7 @@ app.post('/api/users', async (c) => {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
     `).bind(
       data.email,
-      await hashPassword(password),
+      password,
       data.name,
       data.role,
       data.region || null,
@@ -1074,8 +876,8 @@ app.post('/api/users', async (c) => {
     // Record initial password in history
     await c.env.DB.prepare(`
       INSERT INTO password_history (user_id, old_password, new_password, changed_by)
-      VALUES (?, NULL, '[cifrada]', ?)
-    `).bind(result.meta.last_row_id, c.get('user')?.id ?? null).run()
+      VALUES (?, NULL, ?, ?)
+    `).bind(result.meta.last_row_id, password, data.currentUserId || null).run()
     
     // Send welcome email
     if (c.env.RESEND_API_KEY) {
@@ -1239,10 +1041,23 @@ app.put('/api/users/:id', async (c) => {
 app.get('/api/users/:id/password-history', async (c) => {
   try {
     const userId = c.req.param('id')
-    // Admin-only (requiredAccess). Only who/when — never password values.
+    const currentUserId = c.req.query('currentUserId')
+    
+    // Verify admin
+    const currentUser = await c.env.DB.prepare(`
+      SELECT role FROM users WHERE id = ?
+    `).bind(currentUserId).first()
+    
+    if (!currentUser || currentUser.role !== 'admin') {
+      return c.json({ error: 'Unauthorized' }, 403)
+    }
+    
+    // Get password history
     const { results } = await c.env.DB.prepare(`
       SELECT 
         ph.id,
+        ph.old_password,
+        ph.new_password,
         ph.changed_at,
         u.name as changed_by_name,
         u.email as changed_by_email
@@ -1263,8 +1078,16 @@ app.get('/api/users/:id/password-history', async (c) => {
 app.post('/api/users/:id/change-password', async (c) => {
   try {
     const userId = c.req.param('id')
-    const { newPassword } = await c.req.json()
-    const currentUserId = c.get('user')!.id
+    const { newPassword, currentUserId } = await c.req.json()
+    
+    // Verify admin
+    const currentUser = await c.env.DB.prepare(`
+      SELECT role FROM users WHERE id = ?
+    `).bind(currentUserId).first()
+    
+    if (!currentUser || currentUser.role !== 'admin') {
+      return c.json({ error: 'Unauthorized' }, 403)
+    }
     
     if (!newPassword) {
       return c.json({ error: 'New password is required' }, 400)
@@ -1293,13 +1116,13 @@ app.post('/api/users/:id/change-password', async (c) => {
     // Record password change in history
     await c.env.DB.prepare(`
       INSERT INTO password_history (user_id, old_password, new_password, changed_by)
-      VALUES (?, NULL, '[cifrada]', ?)
-    `).bind(userId, currentUserId).run()
+      VALUES (?, ?, ?, ?)
+    `).bind(userId, user.password_hash, trimmedPassword, currentUserId).run()
     
     // Update user password
     await c.env.DB.prepare(`
       UPDATE users SET password_hash = ?, last_password_change = datetime('now') WHERE id = ?
-    `).bind(await hashPassword(trimmedPassword), userId).run()
+    `).bind(trimmedPassword, userId).run()
     
     // Send notification email
     if (c.env.RESEND_API_KEY) {
@@ -1672,6 +1495,7 @@ app.get('/api/assets', async (c) => {
   const materialTypeId = c.req.query('material_type_id')
   const search = c.req.query('search')
   const fileType = c.req.query('file_type')
+  const userId = c.req.query('userId')  // For brand permissions
   
   let query = `
     SELECT a.*, 
@@ -1727,14 +1551,48 @@ app.get('/api/assets', async (c) => {
     params.push(fileType)
   }
 
-  query += ` ORDER BY a.created_at DESC LIMIT 5000`
+  query += ` ORDER BY a.created_at DESC LIMIT 200`
   
   const stmt = c.env.DB.prepare(query)
   const { results } = await (params.length > 0 ? stmt.bind(...params) : stmt).all()
   
-  const viewer = c.get('user')!
-  const targeting = await loadTargeting(c.env.DB)
-
+  // Get user's brands_access if userId provided
+  let userBrandsAccess: number[] = []
+  let userRegions: string[] = []
+  let userRole: string = ''
+  
+  if (userId) {
+    const user = await c.env.DB.prepare(`
+      SELECT brands_access, region, role FROM users WHERE id = ? AND active = 1
+    `).bind(userId).first()
+    
+    if (user) {
+      userRole = user.role as string
+      
+      // Only admin has access to all brands and regions
+      if (user.role === 'admin') {
+        userBrandsAccess = [] // Empty means all brands
+        userRegions = [] // Empty means all regions
+      } else {
+        // Parse brands_access
+        if (user.brands_access) {
+          userBrandsAccess = JSON.parse(user.brands_access as string)
+        }
+        
+        // Parse user regions
+        if (user.region) {
+          try {
+            // Try to parse as JSON array (new format)
+            userRegions = JSON.parse(user.region as string)
+          } catch {
+            // Fallback: treat as single region (old format)
+            userRegions = [user.region as string]
+          }
+        }
+      }
+    }
+  }
+  
   // For each asset, fetch its associated brand_ids and labels in parallel
   const assetsWithBrands = await Promise.all(
     (results as any[]).map(async (asset) => {
@@ -1766,10 +1624,64 @@ app.get('/api/assets', async (c) => {
     })
   )
   
-  // Same visibility rule as the catalog (lines, countries, drafts, private).
-  const filteredAssets = assetsWithBrands
-    .filter((asset: any) => canSeeAsset(viewer, asset, asset.brand_ids, targeting))
-    .map((asset: any) => ({ ...asset, countries: targeting.countries.get(asset.id) || [], visibility: asset.visibility || 'public' }))
+  // Filter assets based on user's brands_access and regions
+  let filteredAssets = assetsWithBrands
+  
+  // 🎯 CRITICAL: If userId exists, we MUST filter
+  if (userId) {
+    // If user is not admin and has NO brands, return empty
+    if (userRole !== 'admin' && userBrandsAccess.length === 0) {
+      filteredAssets = []
+    } else if (userBrandsAccess.length > 0 || userRegions.length > 0) {
+      filteredAssets = assetsWithBrands.filter((asset: any) => {
+      // Check brand access
+      let hasBrandAccess = false
+      
+      if (userBrandsAccess.length === 0) {
+        // Admin/Marketing: all brands
+        hasBrandAccess = true
+      } else {
+        // Asset is accessible if ANY of its brands (primary or secondary) is in
+        // the user's brands_access. A secondary brand association is enough.
+        const allBrandIds = new Set<number>()
+        if (asset.brand_id) allBrandIds.add(asset.brand_id)
+        if (Array.isArray(asset.brand_ids)) asset.brand_ids.forEach((b: number) => allBrandIds.add(b))
+        hasBrandAccess = Array.from(allBrandIds).some((brandId) => userBrandsAccess.includes(brandId))
+      }
+      
+      // Check region access
+      let hasRegionAccess = false
+      
+      if (userRegions.length === 0) {
+        // Admin/Marketing: all regions
+        hasRegionAccess = true
+      } else if (!asset.regions || asset.regions.length === 0) {
+        // Asset has no regions specified: allow access
+        hasRegionAccess = true
+      } else {
+        // Check if asset has GLOBAL or any region matching user's regions
+        if (asset.regions.includes('GLOBAL')) {
+          hasRegionAccess = true
+        } else {
+          // Check if any asset region matches user's regions (case-insensitive)
+          hasRegionAccess = asset.regions.some((assetRegion: string) => 
+            userRegions.some((userRegion: string) => 
+              assetRegion.toUpperCase() === userRegion.toUpperCase()
+            )
+          )
+        }
+      }
+      
+      // Asset must pass BOTH brand and region checks
+      return hasBrandAccess && hasRegionAccess
+    })
+    }
+  }
+
+  // Hide draft assets from non-admin and non-marketing users
+  if (userRole !== 'admin' && userRole !== 'marketing') {
+    filteredAssets = filteredAssets.filter((asset: any) => asset.status !== 'draft')
+  }
 
   return c.json({ assets: filteredAssets }, {
     headers: {
@@ -1830,12 +1742,6 @@ app.get('/api/assets/:id', async (c) => {
   `).bind(assetId).all()
   
   const brand_ids = brandResults.map((r: any) => r.brand_id)
-
-  const viewer = c.get('user')!
-  const targeting = await loadTargeting(c.env.DB)
-  if (!canSeeAsset(viewer, asset as any, brand_ids, targeting)) {
-    return c.json({ error: 'Asset not found' }, 404)
-  }
   
   // Parse regions
   let regions = []
@@ -2593,8 +2499,7 @@ app.put('/api/assets/:id/file', async (c) => {
 // Track view event
 app.post('/api/analytics/track/view', async (c) => {
   try {
-    const { assetId } = await c.req.json()
-    const userId = c.get('user')!.id
+    const { assetId, userId } = await c.req.json()
     
     console.log('👁️ Track view:', { assetId, userId })
     
@@ -2658,8 +2563,7 @@ app.post('/api/analytics/track/view', async (c) => {
 // Track download event
 app.post('/api/analytics/track/download', async (c) => {
   try {
-    const { assetId } = await c.req.json()
-    const userId = c.get('user')!.id
+    const { assetId, userId } = await c.req.json()
     
     console.log('📥 Track download:', { assetId, userId })
     
@@ -3458,40 +3362,11 @@ app.get('/api/reports/export', async (c) => {
 
 app.get('/api/files/:filename{.*}', async (c) => {
   const filename = c.req.param('filename')
-
-  // Files need a session (Authorization header or the HttpOnly cookie that
-  // the browser sends on <img>/<a download>). A browser opening a link
-  // without one is sent to the login page and back.
-  const viewer = await loadSessionUser(c)
-  if (!viewer) {
-    const wantsPage = (c.req.header('Accept') || '').includes('text/html')
-    if (wantsPage) {
-      const back = new URL(c.req.url)
-      return c.redirect(`/login?redirect=${encodeURIComponent(back.pathname + back.search)}`)
-    }
-    return c.json({ error: 'Authentication required' }, 401)
-  }
-
-  // If the file belongs to an asset, the viewer must be allowed to see that
-  // asset (brand + region + not draft). Files not linked to any asset
-  // (e.g. brand logos) are available to any signed-in user.
-  if (!isStaff(viewer)) {
-    const url = `/api/files/${filename}`
-    const asset: any = await c.env.DB.prepare(`
-      SELECT id, brand_id, region, status, visibility FROM assets
-      WHERE filename = ? OR file_url = ? OR thumbnail_url = ?
-      LIMIT 1
-    `).bind(filename, url, url).first()
-    if (asset) {
-      const { results: extra } = await c.env.DB.prepare('SELECT brand_id FROM asset_brands WHERE asset_id = ?').bind(asset.id).all()
-      if (!canSeeAsset(viewer, asset, (extra || []).map((r: any) => Number(r.brand_id)), await loadTargeting(c.env.DB))) {
-        return c.json({ error: 'Not allowed' }, 403)
-      }
-    }
-  }
   
-  const object = (await c.env.R2.get(filename)) ?? (c.env.R2_PROD_READONLY ? await c.env.R2_PROD_READONLY.get(filename) : null)
-
+  console.log('📁 Requesting file:', filename)
+  
+  const object = await c.env.R2.get(filename)
+  
   if (!object) {
     console.log('❌ File not found in R2:', filename)
     return c.notFound()
@@ -3502,8 +3377,7 @@ app.get('/api/files/:filename{.*}', async (c) => {
   return new Response(object.body, {
     headers: {
       'Content-Type': object.httpMetadata?.contentType || 'application/octet-stream',
-      // private: per-user access, so shared caches must not keep a copy.
-      'Cache-Control': 'private, max-age=86400'
+      'Cache-Control': 'public, max-age=31536000'
     }
   })
 })
@@ -3537,8 +3411,7 @@ app.get('/api/stats', async (c) => {
     totalUsers: totalUsers?.count || 0,
     totalAssets: totalAssets?.count || 0,
     totalBrands: totalBrands?.count || 0,
-    // Who did what is staff-only information.
-    recentActivity: isStaff(c.get('user')) ? recentActivity.results : []
+    recentActivity: recentActivity.results
   })
 })
 
@@ -3546,51 +3419,87 @@ app.get('/api/stats', async (c) => {
 // API ROUTES - Password Management
 // ============================================
 
-// Passwords are stored hashed, so they can no longer be shown. Admins set
-// a new one (or generate one, shown once) instead.
-app.get('/api/users/:id/password', (c) => {
-  return c.json({ error: 'Passwords are stored encrypted and cannot be displayed. Set a new one instead.' }, 410)
+app.get('/api/users/:id/password', async (c) => {
+  const id = c.req.param('id')
+  const currentUserId = c.req.query('currentUserId')
+  
+  // Solo admin puede ver contraseñas
+  const currentUser = await c.env.DB.prepare(`
+    SELECT role FROM users WHERE id = ?
+  `).bind(currentUserId).first()
+  
+  if (!currentUser || currentUser.role !== 'admin') {
+    return c.json({ error: 'Unauthorized' }, 403)
+  }
+  
+  const user = await c.env.DB.prepare(`
+    SELECT password_hash FROM users WHERE id = ?
+  `).bind(id).first()
+  
+  if (!user) {
+    return c.json({ error: 'User not found' }, 404)
+  }
+  
+  return c.json({ password: user.password_hash })
 })
 
-// Admin-only (requiredAccess): set a specific new password.
 app.put('/api/users/:id/password', async (c) => {
   const id = c.req.param('id')
-  const { newPassword } = await c.req.json()
-  const actor = c.get('user')!
-  const trimmed = String(newPassword || '').trim()
-  if (trimmed.length < 6 || trimmed.includes(' ')) {
-    return c.json({ error: 'Password must be at least 6 characters, without spaces' }, 400)
+  const { newPassword, currentUserId } = await c.req.json()
+  
+  // Verificar permisos: admin puede cambiar cualquier contraseña, usuario solo la suya
+  const currentUser = await c.env.DB.prepare(`
+    SELECT id, role FROM users WHERE id = ?
+  `).bind(currentUserId).first()
+  
+  if (!currentUser) {
+    return c.json({ error: 'Unauthorized' }, 403)
   }
+  
+  // Si no es admin, solo puede cambiar su propia contraseña
+  if (currentUser.role !== 'admin' && currentUser.id !== parseInt(id)) {
+    return c.json({ error: 'Unauthorized' }, 403)
+  }
+  
+  // En producción, hashear con bcrypt
   await c.env.DB.prepare(`
-    UPDATE users SET password_hash = ?, last_password_change = datetime('now') WHERE id = ?
-  `).bind(await hashPassword(trimmed), id).run()
-  await c.env.DB.prepare(`
-    INSERT INTO password_history (user_id, old_password, new_password, changed_by) VALUES (?, NULL, '[cifrada]', ?)
-  `).bind(id, actor.id).run()
+    UPDATE users SET password_hash = ? WHERE id = ?
+  `).bind(newPassword, id).run()
+  
+  // Log activity
   await c.env.DB.prepare(`
     INSERT INTO activity_log (user_id, action, details) 
     VALUES (?, 'password_change', ?)
-  `).bind(id, JSON.stringify({ changed_by: actor.id })).run()
+  `).bind(id, JSON.stringify({ changed_by: currentUserId })).run()
   
   return c.json({ success: true })
 })
 
-// Admin-only (requiredAccess): generate a random password, returned once.
 app.post('/api/users/:id/reset-password', async (c) => {
   const id = c.req.param('id')
-  const actor = c.get('user')!
-  const newPassword = randomPassword()
+  const { currentUserId } = await c.req.json()
+  
+  // Solo admin puede resetear contraseñas
+  const currentUser = await c.env.DB.prepare(`
+    SELECT role FROM users WHERE id = ?
+  `).bind(currentUserId).first()
+  
+  if (!currentUser || currentUser.role !== 'admin') {
+    return c.json({ error: 'Unauthorized' }, 403)
+  }
+  
+  // Generar nueva contraseña aleatoria
+  const newPassword = Math.random().toString(36).slice(-12) + Math.random().toString(36).slice(-12).toUpperCase()
   
   await c.env.DB.prepare(`
-    UPDATE users SET password_hash = ?, last_password_change = datetime('now') WHERE id = ?
-  `).bind(await hashPassword(newPassword), id).run()
-  await c.env.DB.prepare(`
-    INSERT INTO password_history (user_id, old_password, new_password, changed_by) VALUES (?, NULL, '[cifrada]', ?)
-  `).bind(id, actor.id).run()
+    UPDATE users SET password_hash = ? WHERE id = ?
+  `).bind(newPassword, id).run()
+  
+  // Log activity
   await c.env.DB.prepare(`
     INSERT INTO activity_log (user_id, action, details) 
     VALUES (?, 'password_reset', ?)
-  `).bind(id, JSON.stringify({ reset_by: actor.id })).run()
+  `).bind(id, JSON.stringify({ reset_by: currentUserId })).run()
   
   return c.json({ success: true, newPassword })
 })
@@ -3599,81 +3508,221 @@ app.post('/api/users/:id/reset-password', async (c) => {
 // PUBLIC API ROUTES (No authentication required)
 // ============================================
 
-// Public catalog — every material the signed-in user may see: their lines
-// and countries (or the old regions), published only, plus private materials
-// shared with them. Staff (catalog.all) see everything, drafts included.
+// Public catalog - Get all public assets
 app.get('/api/public/assets', async (c) => {
-  const { brand_id, material_type_id, search } = c.req.query()
-  const user = c.get('user')!
+  const { brand_id, material_type_id, region, search } = c.req.query()
+  
+  // Get token from header
+  const token = c.req.header('Authorization')?.replace('Bearer ', '') || c.req.query('token')
+  
+  let userBrandsAccess: number[] = []
+  let userRegions: string[] = []
+  let isAdmin = false
+  let isMarketing = false
 
-  const [assetsResult, linksResult, labelsResult, targeting] = await Promise.all([
-    c.env.DB.prepare(`
-      SELECT a.*,
-             b.display_name as brand_name,
-             b.color as brand_color,
-             sb.display_name as sub_brand_name,
-             mt.display_name_en as material_type_name,
-             mt.icon as material_type_icon
-      FROM assets a
-      LEFT JOIN brands b ON a.brand_id = b.id
-      LEFT JOIN sub_brands sb ON a.sub_brand_id = sb.id
-      LEFT JOIN material_types mt ON a.material_type_id = mt.id
-      ORDER BY a.created_at DESC
-    `).all(),
-    c.env.DB.prepare('SELECT asset_id, brand_id FROM asset_brands').all(),
-    c.env.DB.prepare('SELECT al.asset_id, l.id, l.name, l.color, l.text_color FROM asset_labels al JOIN labels l ON al.label_id = l.id ORDER BY l.name').all().catch(() => ({ results: [] })),
-    loadTargeting(c.env.DB),
-  ])
-  const lines = new Map<number, number[]>()
-  for (const r of (linksResult.results || []) as any[]) {
-    const list = lines.get(r.asset_id) || []
-    list.push(Number(r.brand_id))
-    lines.set(r.asset_id, list)
-  }
-  const labels = new Map<number, any[]>()
-  for (const r of (labelsResult.results || []) as any[]) {
-    const list = labels.get(r.asset_id) || []
-    list.push({ id: r.id, name: r.name, color: r.color, text_color: r.text_color })
-    labels.set(r.asset_id, list)
-  }
+  // If token exists, get user's brands_access and regions
+  if (token) {
+    try {
+      const decoded = Buffer.from(token, 'base64').toString('utf-8')
+      const [userId] = decoded.split(':')
 
-  const term = String(search || '').trim().toLowerCase()
-  const assets = ((assetsResult.results || []) as any[])
-    .filter((a) => canSeeAsset(user, a, lines.get(a.id) || [], targeting))
-    .filter((a) => !brand_id || a.brand_id === Number(brand_id) || (lines.get(a.id) || []).includes(Number(brand_id)))
-    .filter((a) => !material_type_id || a.material_type_id === Number(material_type_id))
-    .filter((a) => !term || [a.title, a.description, a.original_filename].some((v) => String(v || '').toLowerCase().includes(term)))
-    .map((a) => {
-      let regions: string[] = []
-      try {
-        regions = a.region ? JSON.parse(a.region) : []
-      } catch {
-        regions = [a.region]
+      const user = await c.env.DB.prepare(`
+        SELECT brands_access, region, role FROM users WHERE id = ? AND active = 1
+      `).bind(userId).first()
+
+      if (user) {
+        // Admin and marketing can see draft assets
+        if (user.role === 'admin') {
+          isAdmin = true
+        } else if (user.role === 'marketing') {
+          isMarketing = true
+        } else {
+          // Parse brands_access
+          try {
+            userBrandsAccess = typeof user.brands_access === 'string'
+              ? JSON.parse(user.brands_access)
+              : (user.brands_access || [])
+          } catch (e) {
+            userBrandsAccess = []
+          }
+          
+          // Parse user regions
+          if (user.region) {
+            try {
+              // Try to parse as JSON array (new format)
+              userRegions = JSON.parse(user.region as string)
+            } catch {
+              // Fallback: treat as single region (old format)
+              userRegions = [user.region as string]
+            }
+          }
+        }
       }
+    } catch (e) {
+      console.error('Error parsing token:', e)
+    }
+  }
+  
+  let query = `
+    SELECT 
+      a.*,
+      b.display_name as brand_name,
+      b.color as brand_color,
+      sb.display_name as sub_brand_name,
+      mt.display_name_en as material_type_name,
+      mt.icon as material_type_icon
+    FROM assets a
+    LEFT JOIN brands b ON a.brand_id = b.id
+    LEFT JOIN sub_brands sb ON a.sub_brand_id = sb.id
+    LEFT JOIN material_types mt ON a.material_type_id = mt.id
+    WHERE 1=1
+  `
+  
+  const params: any[] = []
+
+  // Non-admin users without brand access see nothing (marketing sees everything)
+  if (!isAdmin && !isMarketing && userBrandsAccess.length === 0) {
+    return c.json({ assets: [] })
+  }
+
+  // Filter by brands_access: check primary brand_id OR any entry in asset_brands
+  if (!isAdmin && !isMarketing && userBrandsAccess.length > 0) {
+    const placeholders = userBrandsAccess.map(() => '?').join(',')
+    query += ` AND (a.brand_id IN (${placeholders}) OR EXISTS (SELECT 1 FROM asset_brands ab WHERE ab.asset_id = a.id AND ab.brand_id IN (${placeholders})))`
+    params.push(...userBrandsAccess, ...userBrandsAccess)
+  }
+  
+  if (brand_id) {
+    // Same fix as the admin /api/assets endpoint: match the primary brand_id
+    // OR any secondary line via asset_brands, so a multi-line asset shows up
+    // when filtered by a line that isn't its primary one.
+    query += ` AND (a.brand_id = ? OR EXISTS (SELECT 1 FROM asset_brands ab WHERE ab.asset_id = a.id AND ab.brand_id = ?))`
+    params.push(brand_id, brand_id)
+  }
+  
+  if (material_type_id) {
+    query += ` AND a.material_type_id = ?`
+    params.push(material_type_id)
+  }
+  
+  if (region) {
+    query += ` AND (a.region = ? OR a.region = 'GLOBAL')`
+    params.push(region)
+  }
+  
+  if (search) {
+    query += ` AND (a.title LIKE ? OR a.description LIKE ? OR a.original_filename LIKE ?)`
+    const searchTerm = `%${search}%`
+    params.push(searchTerm, searchTerm, searchTerm)
+  }
+  
+  query += ` ORDER BY a.created_at DESC`
+  
+  const stmt = c.env.DB.prepare(query)
+  const result = await stmt.bind(...params).all()
+  
+  // Add brand_ids, labels and regions to each asset
+  const assetsWithBrandsAndRegions = await Promise.all(
+    (result.results || []).map(async (asset: any) => {
+      const { results: brandResults } = await c.env.DB.prepare(`SELECT brand_id FROM asset_brands WHERE asset_id = ?`).bind(asset.id).all()
+      let labelResults: any[] = []
+      try {
+        const { results: lr } = await c.env.DB.prepare(`SELECT l.id, l.name, l.color, l.text_color FROM asset_labels al JOIN labels l ON al.label_id = l.id WHERE al.asset_id = ? ORDER BY l.name`).bind(asset.id).all()
+        labelResults = lr
+      } catch (e) {
+        // labels table may not exist yet
+      }
+
+      // Parse regions from JSON string to array
+      let regions = []
+      if (asset.region) {
+        try {
+          regions = JSON.parse(asset.region)
+        } catch {
+          regions = [asset.region]
+        }
+      }
+
       return {
-        ...a,
-        brand_ids: lines.get(a.id) || [],
-        regions,
-        countries: targeting.countries.get(a.id) || [],
-        labels: labels.get(a.id) || [],
+        ...asset,
+        brand_ids: brandResults.map((b: any) => b.brand_id),
+        regions: regions,
+        labels: labelResults
       }
     })
+  )
 
-  return c.json({ assets })
+  // Apply brand and region filtering
+  let filteredAssets = assetsWithBrandsAndRegions
+  
+  if (!isAdmin && (userBrandsAccess.length > 0 || userRegions.length > 0)) {
+    filteredAssets = assetsWithBrandsAndRegions.filter((asset: any) => {
+      // Check brand access
+      let hasBrandAccess = false
+      
+      if (userBrandsAccess.length === 0) {
+        // No brand restriction (shouldn't happen for non-admin)
+        hasBrandAccess = true
+      } else {
+        // Asset is accessible if ANY of its brands (primary or secondary) is in
+        // the user's brands_access. A secondary brand association is enough —
+        // we do NOT require access to the primary brand_id.
+        const allBrandIds = new Set<number>()
+        if (asset.brand_id) allBrandIds.add(asset.brand_id)
+        if (Array.isArray(asset.brand_ids)) asset.brand_ids.forEach((b: number) => allBrandIds.add(b))
+        hasBrandAccess = Array.from(allBrandIds).some((brandId) => userBrandsAccess.includes(brandId))
+      }
+      
+      // Check region access
+      let hasRegionAccess = false
+      
+      if (userRegions.length === 0) {
+        // No region restriction (shouldn't happen for non-admin, but allow)
+        hasRegionAccess = true
+      } else if (!asset.regions || asset.regions.length === 0) {
+        // Asset has no regions specified: allow access
+        hasRegionAccess = true
+      } else {
+        // Check if asset has GLOBAL or any region matching user's regions
+        if (asset.regions.includes('GLOBAL')) {
+          hasRegionAccess = true
+        } else {
+          // Check if any asset region matches user's regions (case-insensitive)
+          hasRegionAccess = asset.regions.some((assetRegion: string) => 
+            userRegions.some((userRegion: string) => 
+              assetRegion.toUpperCase() === userRegion.toUpperCase()
+            )
+          )
+        }
+      }
+      
+      // Asset must pass BOTH brand and region checks
+      return hasBrandAccess && hasRegionAccess
+    })
+  }
+
+  // Hide draft assets from regular users (only admin and marketing can see drafts)
+  if (!isAdmin && !isMarketing) {
+    filteredAssets = filteredAssets.filter((asset: any) => asset.status !== 'draft')
+  }
+
+  return c.json({ assets: filteredAssets })
 })
 
 // Public brands list
 app.get('/api/public/brands', async (c) => {
   try {
-    const sessionUserId = c.get('user')?.id
+    // Get token from header or query
+    const token = c.req.header('Authorization')?.replace('Bearer ', '') || c.req.query('token')
     
     let userBrandsAccess: number[] = []
     let isAdmin = false
     
     // If token exists, get user's brands_access
-    if (sessionUserId) {
+    if (token) {
       try {
-        const userId = sessionUserId
+        const decoded = Buffer.from(token, 'base64').toString('utf-8')
+        const [userId] = decoded.split(':')
         
         const user = await c.env.DB.prepare(`
           SELECT brands_access, role FROM users WHERE id = ? AND active = 1
@@ -3681,7 +3730,7 @@ app.get('/api/public/brands', async (c) => {
         
         if (user) {
           // Admin and marketing see all brands
-          if (isStaff(c.get('user'))) {
+          if (user.role === 'admin' || user.role === 'marketing') {
             isAdmin = true
             userBrandsAccess = []
           } else {
@@ -3737,53 +3786,6 @@ app.get('/api/public/material-types', async (c) => {
   `).all()
   
   return c.json({ materialTypes: result.results || [] })
-})
-
-// The signed-in catalog user (verified by the session middleware).
-async function publicUserFromToken(c: any): Promise<{ id: number } | null> {
-  return c.get('user') || null
-}
-
-// The signed-in user's own recent downloads and views (v2 catalog
-// "Tus descargas" / "Vistos recientemente"). Only ever their own events.
-app.get('/api/public/my-activity', async (c) => {
-  const user = await publicUserFromToken(c)
-  if (!user) return c.json({ error: 'Unauthorized' }, 401)
-
-  const recent = (eventType: string) => c.env.DB.prepare(`
-    SELECT asset_id, MAX(timestamp) AS last_at, COUNT(*) AS times
-    FROM analytics_events
-    WHERE user_id = ? AND event_type = ?
-    GROUP BY asset_id
-    ORDER BY last_at DESC
-    LIMIT 30
-  `).bind(user.id, eventType).all()
-
-  const [downloads, views] = await Promise.all([recent('download'), recent('view')])
-  return c.json({ downloads: downloads.results || [], views: views.results || [] })
-})
-
-// Most downloaded assets this calendar month across all users — counts
-// only, no user data. Early in the month (fewer than 4 assets with
-// downloads) it falls back to the last 30 days and says so. The client
-// intersects this with the assets the user can see.
-app.get('/api/public/popular-downloads', async (c) => {
-  const user = await publicUserFromToken(c)
-  if (!user) return c.json({ error: 'Unauthorized' }, 401)
-
-  const top = (since: string) => c.env.DB.prepare(`
-    SELECT asset_id, COUNT(*) AS downloads
-    FROM analytics_events
-    WHERE event_type = 'download' AND timestamp >= ${since}
-    GROUP BY asset_id
-    ORDER BY downloads DESC
-    LIMIT 40
-  `).all()
-
-  const month = await top(`datetime('now', 'start of month')`)
-  if ((month.results || []).length >= 4) return c.json({ period: 'month', items: month.results })
-  const last30 = await top(`datetime('now', '-30 days')`)
-  return c.json({ period: '30d', items: last30.results || [] })
 })
 
 // Public stats
@@ -3846,30 +3848,20 @@ app.get('/admin', (c) => {
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <meta name="robots" content="noindex, nofollow" />
-        <title>Panel de administración · Brand Center PBSerum</title>
-        <link rel="icon" href="/static/v2/brand/pbserum-favicon-32.png" sizes="32x32" />
-        <link rel="icon" href="/static/v2/brand/pbserum-favicon-192.png" sizes="192x192" />
+        <title>BRAND CENTER - Admin Panel</title>
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
         <link href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css" rel="stylesheet" />
         <link href="/static/styles.css?v=4" rel="stylesheet" />
-        {/* v2 look: tokens + a theme layer over the existing admin classes */}
-        <link href="/static/v2/tokens.css?v=3" rel="stylesheet" />
-        <link href="/static/v2/admin-theme.css?v=3" rel="stylesheet" />
-        <link href="/static/v2/admin-tools.css?v=4" rel="stylesheet" />
-        <link href="/static/v2/admin-ux.css?v=6" rel="stylesheet" />
         <script src="https://cdn.tailwindcss.com"></script>
         <script src="https://cdn.jsdelivr.net/npm/axios@1.6.0/dist/axios.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
       </head>
       <body>
         <div id="app"></div>
-        <script src="/static/app.js?v=40"></script>
-        <script src="/static/v2/country-picker.js?v=1"></script>
-        <script src="/static/v2/admin-tools.js?v=6"></script>
-        <script src="/static/v2/admin-people.js?v=2"></script>
-        <script src="/static/v2/admin-ux.js?v=6"></script>
+        <script src="/static/app.js?v=27"></script>
       </body>
     </html>
   )
@@ -3877,9 +3869,6 @@ app.get('/admin', (c) => {
 
 // Edit asset page (dedicated page, no modal)
 app.get('/admin/edit-asset/:id', async (c) => {
-  // Staff only: this page embeds the asset's full data server-side.
-  const viewer = await loadSessionUser(c)
-  if (!isStaff(viewer)) return c.redirect('/admin')
   const { generateEditAssetHTML } = await import('./edit-asset-template')
   const assetId = c.req.param('id')
   
@@ -3911,12 +3900,12 @@ app.get('/admin/edit-asset/:id', async (c) => {
     
     // Get all brands
     const { results: brands } = await c.env.DB.prepare(`
-      SELECT id, display_name, active FROM brands ORDER BY display_name
+      SELECT id, display_name FROM brands ORDER BY display_name
     `).all()
     
     // Get material types
     const { results: materialTypes } = await c.env.DB.prepare(`
-      SELECT id, display_name_en, display_name_es FROM material_types ORDER BY sort_order, display_name_en
+      SELECT id, display_name_en FROM material_types ORDER BY display_name_en
     `).all()
     
     // Get asset's brand associations
@@ -3962,7 +3951,7 @@ app.get('/admin', (c) => {
         <div id="app"></div>
         <script src="https://cdn.jsdelivr.net/npm/axios@1.6.0/dist/axios.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-        <script src="/static/app.js?v=30"></script>
+        <script src="/static/app.js?v=27"></script>
       </body>
     </html>
   )
@@ -3976,14 +3965,10 @@ app.get('/admin', (c) => {
 // Public login endpoint (for catalog users)
 app.post('/api/public/login', async (c) => {
   try {
-    const { email, password, remember } = await c.req.json()
+    const { email, password } = await c.req.json()
     
     if (!email || !password) {
       return c.json({ success: false, message: 'Email y contraseña son requeridos' }, 400)
-    }
-    if (!c.env.SESSION_SECRET) {
-      console.error('SESSION_SECRET is not configured — sign-in disabled')
-      return c.json({ success: false, message: 'El acceso no está disponible ahora mismo' }, 503)
     }
     
     // Find user
@@ -3997,8 +3982,9 @@ app.post('/api/public/login', async (c) => {
       return c.json({ success: false, message: 'Credenciales inválidas' }, 401)
     }
     
-    // Hashed passwords; legacy plain text is upgraded on a successful login.
-    if (!(await checkPasswordAndUpgrade(c, user, password))) {
+    // Check password (in production, use bcrypt.compare)
+    // For now, we'll check against the stored password_hash
+    if (!user.password_hash || user.password_hash !== password) {
       return c.json({ success: false, message: 'Credenciales inválidas' }, 401)
     }
     
@@ -4013,8 +3999,8 @@ app.post('/api/public/login', async (c) => {
       VALUES (?, 'login', ?)
     `).bind(user.id, `User logged in from catalog: ${email}`).run()
     
-    // Signed session token (also set as an HttpOnly cookie for file links).
-    const token = await startSession(c, user.id as number, remember !== false)
+    // Generate simple token (base64 encoded user_id:timestamp)
+    const token = Buffer.from(`${user.id}:${Date.now()}`).toString('base64')
     
     // Parse brands_access if it's a string
     let brandsAccess = []
@@ -4028,11 +4014,19 @@ app.post('/api/public/login', async (c) => {
       }
     }
     
-    const sessionUser = await buildSessionUser(c, user.id as number)
     return c.json({
       success: true,
       token,
-      user: publicUserPayload({ ...sessionUser, brands_access: sessionUser?.brandsAccess || brandsAccess }),
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        region: user.region,
+        country: user.country,
+        language: user.language,
+        brands_access: brandsAccess
+      }
     })
   } catch (error: any) {
     console.error('Public login error:', error)
@@ -4040,28 +4034,19 @@ app.post('/api/public/login', async (c) => {
   }
 })
 
-// Checks a session: the token in the body, or else the Authorization
-// header / session cookie. Old unsigned tokens are rejected, so anyone
-// still holding one simply signs in again.
 app.post('/api/public/verify-token', async (c) => {
   try {
-    // "Ver como usuario": the session cookie pair wins over any saved token.
-    const viewing = c.get('user')
-    if (viewing?.impersonatedBy) {
-      return c.json({
-        valid: true,
-        user: { id: viewing.id, email: viewing.email, name: viewing.name, role: viewing.role, country: viewing.country, language: viewing.language },
-        impersonated_by: viewing.impersonatedBy,
-        material_languages: viewing.materialLanguages,
-      })
-    }
-    const body = await c.req.json().catch(() => ({}))
-    const secret = c.env.SESSION_SECRET
-    if (!secret) return c.json({ valid: false }, 401)
-    let userId: number | null = body?.token ? await verifySessionToken(secret, body.token) : null
-    if (!userId) userId = c.get('user')?.id ?? (await loadSessionUser(c))?.id ?? null
-    if (!userId) return c.json({ valid: false }, 401)
+    const { token } = await c.req.json()
     
+    if (!token) {
+      return c.json({ valid: false }, 401)
+    }
+    
+    // Decode token
+    const decoded = Buffer.from(token, 'base64').toString('utf-8')
+    const [userId] = decoded.split(':')
+    
+    // Verify user still exists and is active
     const user = await c.env.DB.prepare(`
       SELECT id, email, name, role
       FROM users
@@ -4071,14 +4056,8 @@ app.post('/api/public/verify-token', async (c) => {
     if (!user) {
       return c.json({ valid: false }, 401)
     }
-    const prefs: any = await c.env.DB.prepare('SELECT material_languages FROM user_state WHERE user_id = ?').bind(userId).first().catch(() => null)
-    let materialLanguages: string[] = []
-    try {
-      materialLanguages = prefs?.material_languages ? JSON.parse(prefs.material_languages) : []
-    } catch {
-      materialLanguages = []
-    }
-    return c.json({ valid: true, user, material_languages: materialLanguages })
+    
+    return c.json({ valid: true, user })
   } catch (error) {
     return c.json({ valid: false }, 401)
   }
@@ -4088,19 +4067,8 @@ app.post('/api/public/verify-token', async (c) => {
 // Public Catalog Routes (Protected)
 // ============================================
 
-// Login page — v2 redesign (src/v2-login-template.tsx). The previous page
-// is kept below at /login-v1 for comparison while v2 is being reviewed.
+// Login page
 app.get('/login', (c) => {
-  return c.html(<V2LoginPage />)
-})
-
-// Invitation link: create a password and sign in (src/v2-invite-template.tsx).
-app.get('/invite/:token', (c) => {
-  c.header('Referrer-Policy', 'no-referrer')
-  return c.html(<V2InvitePage />)
-})
-
-app.get('/login-v1', (c) => {
   return c.html(
     <html lang="en">
       <head>
@@ -4538,17 +4506,7 @@ app.get('/asset/:id', (c) => {
 })
 
 // Catalog page (redirect to login or serve catalog)
-// v2 is the catalogue now: old links (bookmarks, emails, shared category
-// and line links) open the new pages. The previous ones stay at *-v1.
-const keepQuery = (c: any) => {
-  const q = new URL(c.req.url).search
-  return q || ''
-}
-app.get('/catalog', (c) => c.redirect('/catalog-v2' + keepQuery(c)))
-app.get('/brand/:brandName', (c) => c.redirect(`/brand-v2/${encodeURIComponent(c.req.param('brandName'))}` + keepQuery(c)))
-app.get('/category/:categoryName', (c) => c.redirect(`/category-v2/${encodeURIComponent(c.req.param('categoryName'))}` + keepQuery(c)))
-
-app.get('/catalog-v1', (c) => {
+app.get('/catalog', (c) => {
   return c.html(
     <html lang="en">
       <head>
@@ -4573,7 +4531,7 @@ app.get('/catalog-v1', (c) => {
 })
 
 // Brand page - Show all assets from a specific brand
-app.get('/brand-v1/:brandName', (c) => {
+app.get('/brand/:brandName', (c) => {
   const brandName = c.req.param('brandName')
   
   return c.html(
@@ -4608,7 +4566,7 @@ app.get('/', (c) => {
 // Category page - Show all assets from a specific category (material type),
 // across every brand the viewer has access to. Mirrors /brand/:brandName —
 // used to give distributors a direct link to e.g. "all Social Media assets".
-app.get('/category-v1/:categoryName', (c) => {
+app.get('/category/:categoryName', (c) => {
   const categoryName = c.req.param('categoryName')
 
   return c.html(
@@ -4633,25 +4591,6 @@ app.get('/category-v1/:categoryName', (c) => {
       </body>
     </html>
   )
-})
-
-// ============================================
-// v2 catalog (redesign) — same API, same client-side auth as the routes
-// above, new front end (public/static/v2/). Not linked from any
-// production page; lives only on the `v2` branch. See docs/v2/.
-// ============================================
-app.get('/catalog-v2', (c) => {
-  return c.html(<V2CatalogPage />)
-})
-
-app.get('/brand-v2/:brandName', (c) => {
-  const brandName = c.req.param('brandName')
-  return c.html(<V2CatalogPage brandFilter={brandName} />)
-})
-
-app.get('/category-v2/:categoryName', (c) => {
-  const categoryName = c.req.param('categoryName')
-  return c.html(<V2CatalogPage categoryFilter={categoryName} />)
 })
 
 export default app
