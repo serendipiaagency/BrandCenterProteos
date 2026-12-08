@@ -6,6 +6,60 @@ esto está en https://brandcenter.pbserum.com hasta que se apruebe el paso a pro
 
 ---
 
+## 8 de diciembre de 2026 — Mejoras de UX: búsqueda, edición en lote, deshacer, zona y base
+
+Todo en v2 (https://brandcenter-pbserum-v2.pages.dev). Producción no se ha tocado.
+
+### Catálogo (distribuidores)
+
+- **Búsqueda sin resultados**: además de «¿Quizás querías decir…?», ahora aparecen
+  hasta 8 **materiales que se parecen a la búsqueda** (los que coinciden con al menos la
+  mitad de las palabras), siempre dentro de los filtros activos.
+- La búsqueda también mira las **etiquetas internas** (tags) de cada material.
+- Lo que ya existía y se mantiene: tolerancia a faltas, sinónimos español/inglés,
+  vista rápida y descarga de varios materiales en un ZIP (botón «Seleccionar»).
+
+### Panel de administración
+
+- **Edición en lote** (Biblioteca → «Edición múltiple» → «Editar N»): ahora cambia a la
+  vez línea (añadir, quitar o sustituir), categoría, idioma, estado (publicado o
+  borrador), países y etiquetas. Antes solo cambiaba la línea.
+- **Deshacer en lugar de «¿Seguro?»**:
+  - Tras una edición en lote aparece un aviso con «Deshacer» durante 8 segundos, que
+    deja cada material exactamente como estaba.
+  - Al borrar un material desaparece al momento y se puede recuperar con «Deshacer».
+    El borrado real se hace al acabar esos segundos, o al cerrar la página.
+  - Lo irreversible (borrar líneas, categorías, etiquetas o usuarios) sigue pidiendo
+    confirmación.
+- **Calidad del catálogo**: en las listas de sin línea, sin categoría, sin idioma,
+  idioma dudoso, sin países y borradores hay un botón **«Corregir los N a la vez»**,
+  que abre la edición en lote con esos materiales ya elegidos.
+- **Tu zona de un vistazo** (Inicio y Métricas por zona):
+  - Qué distribuidores no han entrado en 30 días (o nunca), con botones para
+    reenviar la invitación, verlo como ese usuario o escribirle.
+  - Qué materiales nuevos (30 días) de la zona no ha descargado nadie.
+  - Un area manager solo ve su zona; el admin ve toda la organización o la de un
+    area manager.
+
+### Base
+
+- **Carga**: esqueletos en Inicio, Biblioteca y Métricas por zona mientras cargan; las
+  miniaturas aparecen con un fundido según llegan; las tarjetas fuera de pantalla no se
+  pintan hasta acercarse (catálogos grandes más fluidos).
+- **Móvil**: botones, enlaces, menús y casillas de al menos 44 px en pantallas táctiles.
+- **Contraste AA**: el gris de los textos secundarios pasa de #78818f (3,9:1) a #646d7a
+  (5,2:1 sobre blanco); también los placeholders del login.
+- **Teclado**: enlace «Saltar al contenido» en el admin y «Saltar a los materiales» en el
+  catálogo; el aviso de «Deshacer» recibe el foco.
+
+### Notas técnicas
+
+- Nuevo `src/v2-bulk.ts`: `POST /api/assets/bulk-update` (devuelve una foto de
+  cómo estaba todo) y `POST /api/assets/bulk-restore`. Requieren `assets.manage`.
+- `GET /api/admin/zone-stats` devuelve además `asleep` y `unseen`.
+- Probado en v2 con un material en borrador: cambio de idioma y países, deshacer
+  (vuelve a ENG y 97 países), y borrar + deshacer sin que llegue a enviarse el borrado.
+
 ## 5 de diciembre de 2026 — Rediseño del panel de administración
 
 Mismo lenguaje visual que el catálogo v2, todo en español.

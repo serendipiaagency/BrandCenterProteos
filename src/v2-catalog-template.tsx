@@ -149,7 +149,7 @@ export const V2CatalogPage: FC<V2CatalogPageProps> = ({ brandFilter, categoryFil
             ${categoryFilter ? `window.CATEGORY_FILTER = ${JSON.stringify(categoryFilter)};` : ''}
           `}} />
         )}
-        <script src="/static/v2/catalog-v2.js?v=14"></script>
+        <script src="/static/v2/catalog-v2.js?v=15"></script>
       </body>
     </html>
   )

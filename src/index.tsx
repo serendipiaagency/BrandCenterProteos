@@ -3860,7 +3860,7 @@ app.get('/admin', (c) => {
         <link href="/static/v2/tokens.css?v=5" rel="stylesheet" />
         <link href="/static/v2/admin-theme.css?v=4" rel="stylesheet" />
         <link href="/static/v2/admin-tools.css?v=6" rel="stylesheet" />
-        <link href="/static/v2/admin-ux.css?v=10" rel="stylesheet" />
+        <link href="/static/v2/admin-ux.css?v=11" rel="stylesheet" />
         <script src="https://cdn.tailwindcss.com"></script>
         <script src="https://cdn.jsdelivr.net/npm/axios@1.6.0/dist/axios.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>

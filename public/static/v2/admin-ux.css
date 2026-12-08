@@ -370,7 +370,7 @@ td .ux-badge { vertical-align: middle; }
 
 @media (pointer: coarse) {
   .ux-iconbtn, .bc-icon-action, .modal-close, .ux-seg button { min-width: 44px; min-height: 44px; }
-  .ux-btn, .btn-primary, .btn-secondary, .bc-small-btn, .ux-navgroup__head, .ux-list button, .ux-list a, .ux-toast__undo, .ux-action, .form-input, select.form-input { min-height: 44px; }
+  .ux-btn, .btn-primary, .btn-secondary, .bc-small-btn, .ux-navgroup__head, .ux-linklike, .ux-list button, .ux-list a, .ux-toast__undo, .ux-action, .form-input, select.form-input { min-height: 44px; }
   .ux-list .ux-list__acts .ux-iconbtn, .ux-list .ux-list__acts a.ux-iconbtn { width: 44px; }
   input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; }
   .bc-checks-grid label, .bc-inline-check { min-height: 44px; display: flex; align-items: center; gap: .5rem; }

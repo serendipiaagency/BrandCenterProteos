@@ -1026,7 +1026,11 @@ function similarAssets(tokens, limit = 8) {
   if (!tokens.length) return []
   const need = Math.max(1, Math.ceil(tokens.length / 2))
   const out = []
+  const kit = currentKit()
+  const kitOrder = kit ? new Map(kit.asset_ids.map((id, i) => [id, i])) : null
+  const mine = state.downloadsOnly ? downloadedIds() : null
   for (const asset of state.allAssets) {
+    if (!passesFilters(asset, mine, kitOrder)) continue
     let hits = 0
     let total = 0
     for (const token of tokens) {
@@ -2413,6 +2417,19 @@ function computeFiltered() {
   const kitOrder = kit ? new Map(kit.asset_ids.map((id, i) => [id, i])) : null
   state.scores = new Map()
   const filtered = state.allAssets.filter((asset) => {
+    if (!passesFilters(asset, mine, kitOrder)) return false
+    if (tokens.length) {
+      const score = scoreAsset(asset, tokens, rawNorm)
+      if (score <= 0) return false
+      state.scores.set(asset.id, score)
+    }
+    return true
+  })
+  sortFiltered(filtered, tokens, kitOrder)
+}
+
+// Every filter except the search box.
+function passesFilters(asset, mine = state.downloadsOnly ? downloadedIds() : null, kitOrder = null) {
     if (state.selectedBrandIds.size > 0) {
       const ids = assetBrandIds(asset)
       if (!Array.from(state.selectedBrandIds).some((id) => ids.has(id))) return false
@@ -2424,14 +2441,10 @@ function computeFiltered() {
     if (mine && !mine.has(asset.id)) return false
     if (state.newOnly && !isNewAsset(asset)) return false
     if (kitOrder && !kitOrder.has(asset.id)) return false
-    if (tokens.length) {
-      const score = scoreAsset(asset, tokens, rawNorm)
-      if (score <= 0) return false
-      state.scores.set(asset.id, score)
-    }
     return true
-  })
+}
 
+function sortFiltered(filtered, tokens, kitOrder) {
   const time = (a) => parseDate(a.created_at) || 0
   const lastDownload = new Map(state.myDownloads.map((d) => [Number(d.asset_id), parseDate(d.last_at) || 0]))
   const sorters = {
@@ -2537,7 +2550,7 @@ function renderGrid() {
     const otherFilters = activeFilterEntries().length > 0 || state.newOnly || state.favoritesOnly || state.downloadsOnly
     const hasFilters = otherFilters || state.searchQuery
     const suggestion = state.searchQuery ? correctedQuery(state.searchTokens) : null
-    const similar = state.searchQuery && !otherFilters ? similarAssets(state.searchTokens) : []
+    const similar = state.searchQuery ? similarAssets(state.searchTokens) : []
     const message = state.favoritesOnly && favoriteCount() === 0
       ? escapeHtml(t('noFavsYet'))
       : state.downloadsOnly && downloadedIds().size === 0
