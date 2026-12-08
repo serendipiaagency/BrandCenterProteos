@@ -145,7 +145,8 @@
             ${q ? kpi(`${q.score}<small>/100</small>`, 'calidad del catálogo', issues.length ? `${issues.reduce((n, c) => n + c.count, 0)} cosas por revisar` : 'todo en orden', "navigateTo('quality')") : ''}
           </div>
 
-          <div class="ux-home__grid">
+          ${!this.data ? `<div class="ux-home__grid" aria-busy="true" aria-label="Cargando">${'<section class="ux-panel ux-skel-panel"><span class="ux-skel ux-skel--title"></span><span class="ux-skel"></span><span class="ux-skel"></span><span class="ux-skel ux-skel--short"></span></section>'.repeat(3)}</div>` : ''}
+          <div class="ux-home__grid" ${!this.data ? 'hidden' : ''}>
             ${q ? `
               <section class="ux-panel">
                 <h2 class="ux-panel__title"><i class="fas fa-circle-exclamation" aria-hidden="true"></i> Necesita atención</h2>
@@ -167,6 +168,8 @@
               </ul>
             </section>
 
+            ${d.zone ? this.zonePanel(d.zone) : ''}
+
             ${d.zone ? `
               <section class="ux-panel">
                 <h2 class="ux-panel__title"><i class="fas fa-arrow-trend-up" aria-hidden="true"></i> Lo más descargado (30 días)</h2>
@@ -175,6 +178,35 @@
           </div>
         </div>`
     },
+  }
+
+  // "Tu zona de un vistazo": something to DO, not just numbers.
+  Home.zonePanel = function (zone) {
+    const asleep = zone.asleep || []
+    const unseen = zone.unseen || []
+    const scoped = state.currentUser?.scope === 'zone' || (zone.zone && zone.zone.length)
+    const canInvite = has('users.manage')
+    const canViewAs = has('users.view_as')
+    const who = (p) => `${esc(p.name)}${p.distributor ? ` <small>· ${esc(p.distributor)}</small>` : ''}`
+    return `
+      <section class="ux-panel ux-panel--zone">
+        <h2 class="ux-panel__title"><i class="fas fa-map-location-dot" aria-hidden="true"></i> ${scoped ? 'Tu zona de un vistazo' : 'Distribuidores de un vistazo'}</h2>
+        <h3 class="ux-panel__sub">${asleep.length ? `${asleep.length} ${asleep.length === 1 ? 'distribuidor no ha entrado' : 'distribuidores no han entrado'} en 30 días` : 'Todos han entrado en los últimos 30 días'}</h3>
+        ${asleep.length ? `<ul class="ux-list ux-list--people">${asleep.slice(0, 6).map((p) => `
+          <li><span class="ux-list__text"><strong>${who(p)}</strong><small>${p.never ? 'Nunca ha entrado' : `Último acceso ${ago(p.last_login)}`}</small></span>
+            <span class="ux-list__acts">
+              ${canInvite ? `<button type="button" class="ux-iconbtn" onclick="BCAdmin.people.invite(${p.id})" title="Enlace de invitación" aria-label="Enlace de invitación para ${esc(p.name)}"><i class="fas fa-link"></i></button>` : ''}
+              ${canViewAs ? `<button type="button" class="ux-iconbtn" onclick="BCAdmin.people.viewAs(${p.id})" title="Ver como este usuario" aria-label="Ver como ${esc(p.name)}"><i class="fas fa-eye"></i></button>` : ''}
+              <a class="ux-iconbtn" href="mailto:${esc(p.email)}" title="Escribir" aria-label="Escribir a ${esc(p.name)}"><i class="fas fa-envelope"></i></a>
+            </span></li>`).join('')}</ul>
+          ${asleep.length > 6 ? `<button type="button" class="ux-linklike" onclick="navigateTo('zone')">Ver los ${asleep.length}</button>` : ''}` : ''}
+        <h3 class="ux-panel__sub">${unseen.length ? `${unseen.length} ${unseen.length === 1 ? 'material nuevo que nadie ha descargado' : 'materiales nuevos que nadie ha descargado'}` : 'Los materiales nuevos ya se están descargando'}</h3>
+        ${unseen.length ? `<ul class="ux-list ux-list--assets">${unseen.slice(0, 5).map((a) => `
+          <li><a href="/catalog-v2?asset=${a.id}" target="_blank" rel="noopener">
+            <span class="ux-thumb">${a.thumbnail_url ? `<img src="${esc(a.thumbnail_url)}" alt="" loading="lazy">` : '<i class="fas fa-file"></i>'}</span>
+            <span class="ux-list__text"><strong>${esc(a.title)}</strong><small>Subido ${ago(a.created_at)} · cuéntaselo a tus distribuidores</small></span>
+          </a></li>`).join('')}</ul>` : ''}
+      </section>`
   }
 
   // ============================================================
@@ -244,7 +276,7 @@
       return `
         <article class="ux-card ${a.status === 'draft' ? 'is-draft' : ''} ${selected ? 'is-selected' : ''}">
           <button type="button" class="ux-card__media" onclick="${selectable ? `toggleAssetSelection(${a.id})` : `openAssetEditModal(${a.id})`}" aria-label="${selectable ? 'Seleccionar' : 'Editar'} ${esc(a.title)}">
-            ${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : `<span class="ux-card__icon ux-kind--${kind}"><i class="fas ${KIND_ICON[kind]}"></i></span>`}
+            ${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('is-loaded')" onerror="this.classList.add('is-loaded')">` : `<span class="ux-card__icon ux-kind--${kind}"><i class="fas ${KIND_ICON[kind]}"></i></span>`}
             <span class="ux-badges">
               <span class="ux-badge ux-badge--type">${esc(String(ext).toUpperCase())}</span>
               ${a.status === 'draft' ? '<span class="ux-badge ux-badge--draft">Borrador</span>' : ''}
@@ -292,6 +324,10 @@
     },
 
     results() {
+      if (!state.assetsLoaded && !(state.assets || []).length) {
+        const card = '<article class="ux-card ux-card--skel" aria-hidden="true"><span class="ux-skel ux-skel--media"></span><div class="ux-card__body"><span class="ux-skel"></span><span class="ux-skel ux-skel--short"></span></div></article>'
+        return `<div class="ux-grid" aria-busy="true" aria-label="Cargando materiales">${card.repeat(8)}</div>`
+      }
       const list = this.filtered()
       const shown = list.slice(0, this.limit)
       if (!list.length) {
@@ -337,7 +373,7 @@
               ${bulk ? `
                 <button onclick="toggleBulkEditMode()" class="btn-secondary"><i class="fas fa-xmark"></i> Cancelar</button>
                 <button onclick="state.selectedAssets = BCAdmin.lib.filtered().map((a) => a.id); render()" class="btn-secondary"><i class="fas fa-check-double"></i> Seleccionar todo</button>
-                <button onclick="openBulkEditModal()" class="btn-primary" ${state.selectedAssets.length ? '' : 'disabled'}><i class="fas fa-pen-to-square"></i> Editar ${state.selectedAssets.length}</button>`
+                <button onclick="BCAdmin.bulk.open()" class="btn-primary" ${state.selectedAssets.length ? '' : 'disabled'}><i class="fas fa-pen-to-square"></i> Editar ${state.selectedAssets.length}</button>`
               : `
                 <button onclick="toggleBulkEditMode()" class="btn-secondary"><i class="fas fa-check-square"></i> Edición múltiple</button>
                 <button onclick="BCAdmin.multi.open()" class="btn-secondary"><i class="fas fa-layer-group"></i> Subida múltiple</button>
@@ -363,6 +399,155 @@
 
           <div id="ux-lib-results">${this.results()}</div>
         </div>`
+    },
+  }
+
+  // ============================================================
+  // Edición en lote (line, category, language, status, countries, labels)
+  // with "Deshacer" instead of "¿Seguro?".
+  // ============================================================
+  const LANGS = [['ESP', 'Español'], ['ENG', 'Inglés'], ['POR', 'Portugués'], ['FRA', 'Francés'], ['DEU', 'Alemán'], ['ITA', 'Italiano'], ['MUL', 'Sin idioma (vale para todos)']]
+  const Bulk = {
+    ids: [],
+    focus: '',
+    picker: null,
+    host() {
+      let el = document.getElementById('ux-bulk-overlay')
+      if (!el) {
+        el = document.createElement('div')
+        el.id = 'ux-bulk-overlay'
+        document.body.appendChild(el)
+      }
+      return el
+    },
+    open(ids, focus) {
+      this.ids = (ids || state.selectedAssets || []).slice()
+      this.focus = focus || ''
+      if (!this.ids.length) return showNotification('Elige al menos un material', 'error')
+      const n = this.ids.length
+      const lines = (state.brands || []).filter((b) => b.active !== 0)
+      const mode = (key, label) => `
+        <select class="form-input ux-bulk__mode" id="bk-${key}-mode" aria-label="${label}: qué hacer" onchange="BCAdmin.bulk.sync()">
+          <option value="">No cambiar</option>
+          <option value="add">Añadir</option>
+          <option value="remove">Quitar</option>
+          <option value="set">Sustituir por</option>
+        </select>`
+      const field = (key, title, icon, body) => `
+        <fieldset class="ux-bulk__field ${this.focus === key ? 'is-focus' : ''}" data-field="${key}">
+          <legend><i class="fas ${icon}" aria-hidden="true"></i> ${title}</legend>${body}
+        </fieldset>`
+      this.host().innerHTML = `
+        <div class="modal-overlay" onclick="BCAdmin.bulk.close()">
+          <div class="modal-content ux-bulk" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="ux-bulk-title" onkeydown="if(event.key==='Escape')BCAdmin.bulk.close()">
+            <div class="modal-header">
+              <h3 class="modal-title" id="ux-bulk-title">Editar ${n} ${n === 1 ? 'material' : 'materiales'}</h3>
+              <button class="modal-close" onclick="BCAdmin.bulk.close()" aria-label="Cerrar"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body">
+              <p class="ux-bulk__intro">Solo cambia lo que toques. Al guardar tendrás unos segundos para <strong>deshacer</strong>.</p>
+              ${field('brands', 'Línea de producto', 'fa-tags', `${mode('brands', 'Línea')}
+                <div class="bc-checks-grid ux-bulk__opts" id="bk-brands-opts">${lines.map((b) => `<label><input type="checkbox" class="bk-brand" value="${b.id}"> ${esc(b.display_name)}</label>`).join('')}</div>`)}
+              <div class="ux-bulk__row">
+                ${field('category', 'Categoría', 'fa-layer-group', `<select class="form-input" id="bk-category" onchange="BCAdmin.bulk.sync()"><option value="__keep">No cambiar</option><option value="">Sin categoría</option>${(state.materialTypes || []).map((m) => `<option value="${m.id}">${esc(m.display_name)}</option>`).join('')}</select>`)}
+                ${field('language', 'Idioma', 'fa-language', `<select class="form-input" id="bk-language" onchange="BCAdmin.bulk.sync()"><option value="">No cambiar</option>${LANGS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>`)}
+                ${field('status', 'Estado', 'fa-eye', `<select class="form-input" id="bk-status" onchange="BCAdmin.bulk.sync()"><option value="">No cambiar</option><option value="published">Publicado</option><option value="draft">Borrador (oculto)</option></select>`)}
+              </div>
+              ${field('countries', 'Países', 'fa-earth-europe', `${mode('countries', 'Países')}<div class="ux-bulk__opts" id="bk-countries-opts"><div id="bk-countries"></div></div>`)}
+              ${(state.labels || []).length ? field('labels', 'Etiquetas', 'fa-bookmark', `${mode('labels', 'Etiquetas')}
+                <div class="bc-checks-grid ux-bulk__opts" id="bk-labels-opts">${state.labels.map((l) => `<label><input type="checkbox" class="bk-label" value="${l.id}"> <span class="ux-badge" style="background:${esc(l.color)};color:${esc(l.text_color)}">${esc(l.name)}</span></label>`).join('')}</div>`) : ''}
+              <p class="bc-form-error" id="bk-error" role="alert" hidden></p>
+            </div>
+            <div class="modal-footer">
+              <span class="ux-bulk__summary" id="bk-summary" aria-live="polite"></span>
+              <button class="btn-secondary" onclick="BCAdmin.bulk.close()">Cancelar</button>
+              <button class="btn-primary" id="bk-save" onclick="BCAdmin.bulk.save()" disabled><i class="fas fa-check"></i> Aplicar</button>
+            </div>
+          </div>
+        </div>`
+      this.picker = null
+      if (window.BCCountryPicker) this.picker = BCCountryPicker.mount(document.getElementById('bk-countries'), { value: [], onChange: () => this.sync() })
+      const preset = { brands: 'add', countries: 'add', labels: 'add' }[this.focus]
+      if (preset) document.getElementById(`bk-${this.focus}-mode`).value = preset
+      this.sync()
+      const first = this.host().querySelector(this.focus ? `[data-field="${this.focus}"] select` : 'select')
+      first?.focus()
+    },
+    close() {
+      this.host().innerHTML = ''
+      this.picker = null
+    },
+    val(id) {
+      return document.getElementById(id)?.value || ''
+    },
+    changes() {
+      const ch = {}
+      const desc = []
+      const checked = (cls) => Array.from(document.querySelectorAll(`.${cls}:checked`)).map((c) => Number(c.value))
+      const verb = { add: 'añadir', remove: 'quitar', set: 'sustituir' }
+      const list = (key, values, noun) => {
+        const m = this.val(`bk-${key}-mode`)
+        document.getElementById(`bk-${key}-opts`)?.classList.toggle('is-off', !m)
+        if (!m || !values.length) return
+        ch[key] = { mode: m, values }
+        desc.push(`${verb[m]} ${values.length} ${noun}`)
+      }
+      list('brands', checked('bk-brand'), 'línea(s)')
+      const cat = this.val('bk-category')
+      if (document.getElementById('bk-category') && cat !== '__keep') {
+        ch.material_type_id = cat ? Number(cat) : null
+        desc.push('categoría')
+      }
+      if (this.val('bk-language')) {
+        ch.language = this.val('bk-language')
+        desc.push('idioma')
+      }
+      if (this.val('bk-status')) {
+        ch.status = this.val('bk-status')
+        desc.push(ch.status === 'draft' ? 'pasar a borrador' : 'publicar')
+      }
+      list('countries', this.picker ? this.picker.get() : [], 'país(es)')
+      if (document.getElementById('bk-labels-mode')) list('labels', checked('bk-label'), 'etiqueta(s)')
+      return { ch, desc }
+    },
+    sync() {
+      const { desc } = this.changes()
+      const save = document.getElementById('bk-save')
+      if (save) save.disabled = !desc.length
+      const sum = document.getElementById('bk-summary')
+      if (sum) sum.textContent = desc.length ? `Vas a ${desc.join(', ')}.` : 'Nada que cambiar todavía.'
+    },
+    async save() {
+      const { ch, desc } = this.changes()
+      if (!desc.length) return
+      const btn = document.getElementById('bk-save')
+      btn.disabled = true
+      btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Aplicando…'
+      try {
+        const res = await axios.post('/api/assets/bulk-update', { asset_ids: this.ids, changes: ch })
+        const undo = res.data.undo
+        const n = res.data.updated
+        this.close()
+        if (state.bulkEditMode) toggleBulkEditMode()
+        await loadAssets()
+        showUndoToast(`${n} ${n === 1 ? 'material actualizado' : 'materiales actualizados'}`, async () => {
+          await axios.post('/api/assets/bulk-restore', { undo })
+          await loadAssets()
+          showNotification('Cambios deshechos')
+        })
+        if (state.currentPage === 'quality' && window.BCAdmin?.quality) {
+          BCAdmin.quality.data = null
+          render()
+        }
+      } catch (err) {
+        const box = document.getElementById('bk-error')
+        if (box) {
+          box.textContent = err?.response?.data?.error || 'No se pudo aplicar. Prueba de nuevo.'
+          box.hidden = false
+        }
+        btn.disabled = false
+        btn.innerHTML = '<i class="fas fa-check"></i> Aplicar'
+      }
     },
   }
 
@@ -802,6 +987,7 @@
   Object.assign(base, {
     home: Home,
     lib: Lib,
+    bulk: Bulk,
     tax: Tax,
     palette: Palette,
     nav: Nav,

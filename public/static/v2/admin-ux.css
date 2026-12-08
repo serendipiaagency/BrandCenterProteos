@@ -311,3 +311,67 @@ td .ux-badge { vertical-align: middle; }
 .ux-navgroup .sidebar-menu { padding-bottom: .35rem; }
 .ux-navgroup .sidebar-menu[hidden] { display: none !important; }
 @media (prefers-reduced-motion: reduce) { .ux-navgroup__chev { transition: none; } }
+
+/* Inicio · tu zona de un vistazo */
+.ux-panel--zone { grid-column: span 2; }
+@media (max-width: 900px) { .ux-panel--zone { grid-column: auto; } }
+.ux-panel__sub { font-size: .85rem; font-weight: 600; color: var(--color-text-secondary, #5b6675); margin: 1rem 0 .35rem; }
+.ux-panel__title + .ux-panel__sub { margin-top: 0; }
+.ux-list--people li { display: flex; align-items: center; gap: .75rem; justify-content: space-between; padding: .5rem .25rem; }
+.ux-list--people .ux-list__text small { font-weight: 400; }
+.ux-list__acts { display: inline-flex; gap: .25rem; flex: none; }
+.ux-list .ux-list__acts .ux-iconbtn { width: 36px; padding: 0; justify-content: center; display: inline-grid; }
+.ux-list a { width: 100%; display: flex; align-items: center; gap: .65rem; padding: .6rem .25rem; color: inherit; text-decoration: none; border-radius: 8px; }
+.ux-list a:hover { background: var(--color-bg-surface-hover, #f7f9fc); }
+.ux-list .ux-list__acts a.ux-iconbtn { width: 36px; padding: 0; }
+
+/* Toast con "Deshacer" */
+.ux-toast--undo { pointer-events: auto; position: relative; overflow: hidden; padding-right: .5rem; }
+.ux-toast__undo { margin-left: .4rem; min-height: 36px; padding: 0 .9rem; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .35); background: transparent; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.ux-toast__undo:hover { background: rgba(255, 255, 255, .12); }
+.ux-toast__undo:focus-visible { outline: 2px solid #8fc0ff; outline-offset: 2px; }
+.ux-toast__timer { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: #4ade80; transform-origin: left; animation: ux-undo-timer var(--undo-ms, 8000ms) linear forwards; }
+@keyframes ux-undo-timer { to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .ux-toast__timer { animation: none; } }
+
+/* Edición en lote */
+.ux-bulk { max-width: 760px; width: calc(100vw - 32px); }
+.ux-bulk__intro { margin: 0 0 1rem; color: var(--color-text-secondary, #5b6675); }
+.ux-bulk__field { border: 1px solid var(--color-border, #e3e8ef); border-radius: 12px; padding: .75rem 1rem 1rem; margin: 0 0 .75rem; min-width: 0; }
+.ux-bulk__field legend { font-weight: 650; padding: 0 .35rem; display: flex; align-items: center; gap: .4rem; }
+.ux-bulk__field legend i { color: var(--accent-600, #005ed0); }
+.ux-bulk__field.is-focus { border-color: var(--accent-500, #0071f2); box-shadow: 0 0 0 3px rgba(0, 113, 242, .12); }
+.ux-bulk__row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
+.ux-bulk__row .ux-bulk__field { margin-bottom: .75rem; }
+@media (max-width: 680px) { .ux-bulk__row { grid-template-columns: 1fr; gap: 0; } }
+.ux-bulk__mode { max-width: 220px; margin-bottom: .6rem; }
+.ux-bulk__opts.is-off { opacity: .45; pointer-events: none; }
+.ux-bulk__summary { margin-right: auto; font-size: .875rem; color: var(--color-text-secondary, #5b6675); }
+.bc-check__fix { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; padding: .25rem 1.1rem .75rem; }
+
+/* ---- Base: skip link, skeletons, progressive thumbnails, touch targets ---- */
+.ux-skip { position: absolute; left: 12px; top: -60px; z-index: 3000; padding: .7rem 1rem; border-radius: 10px; background: var(--brand-800, #002245); color: #fff; font-weight: 600; text-decoration: none; transition: top .15s; }
+.ux-skip:focus { top: 12px; }
+#main-content:focus { outline: none; }
+
+@keyframes ux-shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+.ux-skel { display: block; height: .8rem; margin: .6rem 0; border-radius: 6px; background: linear-gradient(90deg, var(--gray-100, #f1f3f6) 25%, var(--gray-200, #e4e7ec) 37%, var(--gray-100, #f1f3f6) 63%); background-size: 400% 100%; animation: ux-shimmer 1.4s ease infinite; }
+.ux-skel--title { height: 1.1rem; width: 55%; margin-top: 0; }
+.ux-skel--short { width: 40%; }
+.ux-skel--media { height: auto; aspect-ratio: 4 / 3; margin: 0; border-radius: 0; }
+.ux-skel-panel { min-height: 180px; }
+.ux-card--skel { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .ux-skel { animation: none; } }
+
+.ux-card { content-visibility: auto; contain-intrinsic-size: auto 330px; }
+.ux-card__media img { opacity: 0; transition: opacity .25s ease; }
+.ux-card__media img.is-loaded { opacity: 1; }
+.ux-card__media:has(> img:not(.is-loaded)) { background: linear-gradient(90deg, var(--gray-100, #f1f3f6) 25%, var(--gray-200, #e4e7ec) 37%, var(--gray-100, #f1f3f6) 63%); background-size: 400% 100%; animation: ux-shimmer 1.4s ease infinite; }
+
+@media (pointer: coarse) {
+  .ux-iconbtn, .bc-icon-action, .modal-close, .ux-seg button { min-width: 44px; min-height: 44px; }
+  .ux-btn, .btn-primary, .btn-secondary, .bc-small-btn, .ux-navgroup__head, .ux-list button, .ux-list a, .ux-toast__undo, .ux-action, .form-input, select.form-input { min-height: 44px; }
+  .ux-list .ux-list__acts .ux-iconbtn, .ux-list .ux-list__acts a.ux-iconbtn { width: 44px; }
+  input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; }
+  .bc-checks-grid label, .bc-inline-check { min-height: 44px; display: flex; align-items: center; gap: .5rem; }
+}

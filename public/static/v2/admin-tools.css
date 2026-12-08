@@ -39,7 +39,7 @@
 .bc-check__head:hover:not(:disabled) { background: var(--color-bg-surface-hover, #f7f9fc); }
 .bc-check__head:focus-visible { outline: 2px solid var(--color-focus-ring, #0071f2); outline-offset: -2px; }
 .bc-check__count { min-width: 3rem; font-family: var(--font-family-display); font-weight: var(--font-weight-display); letter-spacing: var(--letter-spacing-display); font-size: 1.6rem; color: var(--brand-800, #002245); text-align: right; }
-.bc-check.is-ok .bc-check__count { color: var(--gray-400, #a0a9b6); }
+.bc-check.is-ok .bc-check__count { color: var(--gray-500, #646d7a); }
 .bc-check__text { flex: 1; display: flex; flex-direction: column; }
 .bc-check__text small { color: var(--color-text-secondary, #5b6675); }
 .bc-sev { font-size: .75rem; font-weight: 600; padding: .2rem .55rem; border-radius: 999px; background: var(--gray-100, #eef1f5); color: var(--gray-700, #3d4653); white-space: nowrap; }

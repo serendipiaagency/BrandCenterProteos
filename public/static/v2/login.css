@@ -327,7 +327,7 @@
 }
 
 .lg-input::placeholder {
-  color: var(--gray-400);
+  color: var(--gray-500);
 }
 
 .lg-input:focus {

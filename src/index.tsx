@@ -8,6 +8,7 @@ import { V2LoginPage } from './v2-login-template'
 import { V2InvitePage } from './v2-invite-template'
 import { registerV2Features } from './v2-features'
 import { registerV2People } from './v2-people'
+import { registerV2Bulk } from './v2-bulk'
 import { forgotPasswordHTML } from './forgot-password-html'
 import { resetPasswordHTML } from './reset-password-html'
 import * as XLSX from 'xlsx'
@@ -300,6 +301,7 @@ app.use('/api/*', cors())
 
 // v2: favorites, kits, digest preview, catalog quality (src/v2-features.ts)
 registerV2Features(app)
+registerV2Bulk(app)
 // v2: people, roles, countries, targeting, invitations, view-as, zone metrics
 registerV2People(app, { startSession, buildSessionUser, publicUserPayload })
 
@@ -3855,21 +3857,21 @@ app.get('/admin', (c) => {
         <link href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css" rel="stylesheet" />
         <link href="/static/styles.css?v=4" rel="stylesheet" />
         {/* v2 look: tokens + a theme layer over the existing admin classes */}
-        <link href="/static/v2/tokens.css?v=4" rel="stylesheet" />
+        <link href="/static/v2/tokens.css?v=5" rel="stylesheet" />
         <link href="/static/v2/admin-theme.css?v=4" rel="stylesheet" />
-        <link href="/static/v2/admin-tools.css?v=5" rel="stylesheet" />
-        <link href="/static/v2/admin-ux.css?v=8" rel="stylesheet" />
+        <link href="/static/v2/admin-tools.css?v=6" rel="stylesheet" />
+        <link href="/static/v2/admin-ux.css?v=9" rel="stylesheet" />
         <script src="https://cdn.tailwindcss.com"></script>
         <script src="https://cdn.jsdelivr.net/npm/axios@1.6.0/dist/axios.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
       </head>
       <body>
         <div id="app"></div>
-        <script src="/static/app.js?v=41"></script>
+        <script src="/static/app.js?v=42"></script>
         <script src="/static/v2/country-picker.js?v=1"></script>
-        <script src="/static/v2/admin-tools.js?v=6"></script>
+        <script src="/static/v2/admin-tools.js?v=7"></script>
         <script src="/static/v2/admin-people.js?v=2"></script>
-        <script src="/static/v2/admin-ux.js?v=7"></script>
+        <script src="/static/v2/admin-ux.js?v=8"></script>
       </body>
     </html>
   )

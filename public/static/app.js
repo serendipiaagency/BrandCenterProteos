@@ -117,6 +117,46 @@ const showNotification = (message, type = 'success') => {
   setTimeout(() => toast.remove(), type === 'error' ? 5600 : 3200)
 }
 
+// A toast with "Deshacer": the action is already shown as done; onUndo puts
+// it back. Used instead of "¿Seguro?" for actions that can be reverted.
+const showUndoToast = (message, onUndo, ms = 8000) => {
+  let host = document.getElementById('ux-toasts')
+  if (!host) {
+    host = document.createElement('div')
+    host.id = 'ux-toasts'
+    host.className = 'ux-toasts'
+    host.setAttribute('role', 'status')
+    host.setAttribute('aria-live', 'polite')
+    document.body.appendChild(host)
+  }
+  const toast = document.createElement('div')
+  toast.className = 'ux-toast ux-toast--ok ux-toast--undo'
+  toast.innerHTML = '<i class="fas fa-circle-check" aria-hidden="true"></i><span></span><button type="button" class="ux-toast__undo">Deshacer</button><i class="ux-toast__timer" aria-hidden="true"></i>'
+  toast.querySelector('span').textContent = message
+  toast.style.setProperty('--undo-ms', `${ms}ms`)
+  let done = false
+  const finish = () => {
+    if (done) return
+    done = true
+    toast.classList.add('is-leaving')
+    setTimeout(() => toast.remove(), 400)
+  }
+  toast.querySelector('button').addEventListener('click', async () => {
+    if (done) return
+    finish()
+    try {
+      await onUndo()
+    } catch (err) {
+      console.error('Undo error:', err)
+      showNotification('No se pudo deshacer', 'error')
+    }
+  })
+  host.appendChild(toast)
+  toast.querySelector('button').focus({ preventScroll: true })
+  setTimeout(finish, ms)
+  return finish
+}
+
 const formatDate = (dateString) => {
   if (!dateString) return 'N/A'
   const date = new Date(dateString)
@@ -760,9 +800,12 @@ const loadAssets = async () => {
     }
 
     state.assets = await api.getAssets(filters)
+    state.assetsLoaded = true
     render()
   } catch (error) {
     console.error('Error loading assets:', error)
+    state.assetsLoaded = true
+    render()
     showNotification('No se pudieron cargar los materiales', 'error')
   }
 }
@@ -1892,20 +1935,53 @@ const handleDeleteUser = async (userId, userName) => {
   }
 }
 
-const handleDeleteAsset = async (assetId) => {
-  if (!confirm('Are you sure you want to delete this asset?')) return
-  
+// Deleting is deferred: the material disappears at once and the toast offers
+// "Deshacer" for a few seconds; only then is it really deleted (also if the
+// page is closed in the meantime).
+const pendingAssetDeletes = new Map()
+const commitAssetDelete = async (assetId, keepalive = false) => {
+  const pending = pendingAssetDeletes.get(assetId)
+  if (!pending) return
+  pendingAssetDeletes.delete(assetId)
+  clearTimeout(pending.timer)
+  if (keepalive) {
+    fetch(`/api/assets/${assetId}`, { method: 'DELETE', credentials: 'same-origin', keepalive: true }).catch(() => {})
+    return
+  }
   try {
-    showLoading()
     await api.deleteAsset(assetId)
-    showNotification('Material borrado', 'success')
-    await loadAssets()
   } catch (error) {
     console.error('Delete error:', error)
+    state.assets.splice(Math.min(pending.index, state.assets.length), 0, pending.asset)
+    render()
     showNotification('No se pudo borrar el material', 'error')
-  } finally {
-    hideLoading()
   }
+}
+window.addEventListener('pagehide', () => {
+  Array.from(pendingAssetDeletes.keys()).forEach((id) => commitAssetDelete(id, true))
+})
+
+const handleDeleteAsset = (assetId) => {
+  const index = (state.assets || []).findIndex((a) => a.id === assetId)
+  if (index < 0 || pendingAssetDeletes.has(assetId)) return
+  const asset = state.assets[index]
+  state.assets.splice(index, 1)
+  state.selectedAssets = (state.selectedAssets || []).filter((id) => id !== assetId)
+  if (typeof closeAssetEditModal === 'function' && state.editingAsset?.id === assetId) closeAssetEditModal()
+  render()
+  const UNDO_MS = 8000
+  const timer = setTimeout(() => commitAssetDelete(assetId), UNDO_MS + 300)
+  pendingAssetDeletes.set(assetId, { timer, asset, index })
+  const title = asset.title || asset.original_filename || 'Material'
+  showUndoToast(`«${title.length > 40 ? title.slice(0, 40) + '…' : title}» borrado`, () => {
+    const pending = pendingAssetDeletes.get(assetId)
+    if (!pending) return
+    clearTimeout(pending.timer)
+    pendingAssetDeletes.delete(assetId)
+    state.assets.splice(Math.min(pending.index, state.assets.length), 0, pending.asset)
+    render()
+    showNotification('Material recuperado')
+  }, UNDO_MS)
 }
 
 // ============================================
@@ -4849,11 +4925,12 @@ const render = () => {
   }
   
   app.innerHTML = `
+    <a class="ux-skip" href="#main-content" onclick="event.preventDefault(); const m = document.getElementById('main-content'); m.focus(); m.scrollIntoView()">Saltar al contenido</a>
     <div class="app-wrapper">
       ${renderHeader()}
       <div class="app-main">
         ${renderSidebar()}
-        <main class="app-content">
+        <main class="app-content" id="main-content" tabindex="-1">
           ${pageContent}
         </main>
       </div>

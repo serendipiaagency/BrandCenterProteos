@@ -134,6 +134,8 @@ const I18N = {
     noResults: 'No se encontraron materiales con estos filtros.',
     didYouMean: (btn) => `¿Quizás querías decir ${btn}?`,
     searchEverywhere: 'Buscar en todo el catálogo',
+    similarTitle: 'Materiales que se parecen a tu búsqueda',
+    skipToMaterials: 'Saltar a los materiales',
     newBadge: 'Nuevo',
     quickLook: 'Vista rápida',
     quickLookAria: (title) => `Vista rápida: ${title}`,
@@ -311,6 +313,8 @@ const I18N = {
     noResults: 'No materials match these filters.',
     didYouMean: (btn) => `Did you mean ${btn}?`,
     searchEverywhere: 'Search the whole catalogue',
+    similarTitle: 'Materials close to your search',
+    skipToMaterials: 'Skip to materials',
     newBadge: 'New',
     quickLook: 'Quick look',
     quickLookAria: (title) => `Quick look: ${title}`,
@@ -974,7 +978,7 @@ function buildSearchIndex() {
         langCode, langCode && languageName(langCode, 'es'), langCode && languageName(langCode, 'en'),
         ...labels,
       ].filter(Boolean).join(' ')),
-      extra: tokenize(`${asset.original_filename || ''} ${asset.description || ''}`),
+      extra: tokenize(`${asset.original_filename || ''} ${asset.description || ''} ${assetTags(asset)}`),
       titleNorm: normalizeText(assetTitle(asset)),
     })
   })
@@ -1002,6 +1006,39 @@ function buildVocabulary() {
   state.vocabulary = Array.from(freq.entries()).sort((a, b) => b[1] - a[1]).map(([word]) => word)
   state.vocabularySet = new Set(state.vocabulary)
   state.vocabSurface = surface
+}
+
+function assetTags(asset) {
+  const raw = asset.tags
+  if (!raw) return ''
+  try {
+    const list = Array.isArray(raw) ? raw : JSON.parse(raw)
+    return Array.isArray(list) ? list.join(' ') : String(raw)
+  } catch {
+    return String(raw)
+  }
+}
+
+// Fallback for an empty result: materials that match SOME of the words
+// (at least half), ranked by how many and how well. Respects every filter
+// except the search itself, so it never shows what the user can't open.
+function similarAssets(tokens, limit = 8) {
+  if (!tokens.length) return []
+  const need = Math.max(1, Math.ceil(tokens.length / 2))
+  const out = []
+  for (const asset of state.allAssets) {
+    let hits = 0
+    let total = 0
+    for (const token of tokens) {
+      const score = scoreAsset(asset, [token], '')
+      if (score > 0) {
+        hits++
+        total += score
+      }
+    }
+    if (hits >= need) out.push({ asset, rank: hits * 10 + total })
+  }
+  return out.sort((a, b) => b.rank - a.rank).slice(0, limit).map((x) => x.asset)
 }
 
 // 0 = no match. Synonyms only match exactly/by prefix (no typos on top of
@@ -1319,6 +1356,10 @@ function translateStatic() {
     input.setAttribute('aria-label', t('searchPlaceholder'))
   }
   document.getElementById('search-suggest')?.setAttribute('aria-label', t('suggestAria'))
+  const skip = document.querySelector('.vc-skip')
+  if (skip) skip.textContent = t('skipToMaterials')
+  const grid = document.getElementById('asset-grid')
+  if (grid && !grid.hasAttribute('tabindex')) grid.setAttribute('tabindex', '-1')
 }
 
 function setLanguage(lang) {
@@ -2496,6 +2537,7 @@ function renderGrid() {
     const otherFilters = activeFilterEntries().length > 0 || state.newOnly || state.favoritesOnly || state.downloadsOnly
     const hasFilters = otherFilters || state.searchQuery
     const suggestion = state.searchQuery ? correctedQuery(state.searchTokens) : null
+    const similar = state.searchQuery && !suggestion && !otherFilters ? similarAssets(state.searchTokens) : []
     const message = state.favoritesOnly && favoriteCount() === 0
       ? escapeHtml(t('noFavsYet'))
       : state.downloadsOnly && downloadedIds().size === 0
@@ -2516,6 +2558,7 @@ function renderGrid() {
           ${hasFilters ? `<button class="vc-btn vc-btn--ghost" onclick="clearFilters()">${escapeHtml(t('clearFilters'))}</button>` : ''}
         </div>
       </div>
+      ${similar.length ? `<h2 class="vc-similar__title" style="grid-column: 1 / -1;">${escapeHtml(t('similarTitle'))}</h2>${similar.map(renderCard).join('')}` : ''}
     `
     return
   }
@@ -2544,7 +2587,7 @@ function renderCard(asset) {
       ${state.selectMode ? `<button type="button" class="vc-card__select" data-select-for="${asset.id}" aria-pressed="${isSelected}" onclick="toggleSelected(${asset.id})" aria-label="${escapeHtml(t('selectAria', title))}">${icon('icon-check')}</button>` : ''}
       <button type="button" class="vc-card__preview" onclick="onCardPreview(${asset.id})" aria-label="${escapeHtml(state.selectMode ? t('selectAria', title) : t('quickLookAria', title))}" style="${previewSrc ? '' : kindTint(asset)}">
         ${previewSrc
-          ? `<img src="${escapeHtml(previewSrc)}" alt="" loading="lazy" />`
+          ? `<img src="${escapeHtml(previewSrc)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('is-loaded')" onerror="this.classList.add('is-loaded')" />`
           : kindPlaceholder(asset)}
         <span class="vc-card__badges">
           <span class="vc-card__filetype">${escapeHtml(extLabel(asset))}</span>

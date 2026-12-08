@@ -45,7 +45,7 @@
   --gray-200: #e3e7ed;
   --gray-300: #cdd3dc;
   --gray-400: #a3abb8;
-  --gray-500: #78818f;
+  --gray-500: #646d7a; /* AA (4.5:1) on white and on the page background */
   --gray-600: #565e6b;
   --gray-700: #3b414c;
   --gray-800: #262a31;

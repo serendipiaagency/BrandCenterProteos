@@ -501,8 +501,36 @@ export function registerV2People(app: any, h: Helpers) {
       .map((p) => ({ id: p.id, name: p.name, email: p.email, distributor: p.distributor, active: p.active, last_login: p.last_login, countries: p.countries, ...(per.get(p.id) || { downloads: 0, views: 0, logins: 0 }) }))
       .sort((a, b) => b.downloads + b.views + b.logins - (a.downloads + a.views + a.logins))
 
+    // "Tu zona de un vistazo": who hasn't come in for 30 days, and new
+    // materials (30 days) for the zone that nobody in it has downloaded yet.
+    const DAY = 86400000
+    const parseTs = (v: any) => (v ? Date.parse(String(v).replace(' ', 'T') + (/[zZ+]/.test(String(v)) ? '' : 'Z')) : NaN)
+    const asleep = audience
+      .filter((p) => p.active)
+      .map((p) => ({ id: p.id, name: p.name, email: p.email, distributor: p.distributor, countries: p.countries, last_login: p.last_login, ts: parseTs(p.last_login) }))
+      .filter((p) => !Number.isFinite(p.ts) || Date.now() - p.ts > 30 * DAY)
+      .sort((a, b) => (Number.isFinite(a.ts) ? a.ts : 0) - (Number.isFinite(b.ts) ? b.ts : 0))
+      .map(({ ts, ...p }) => ({ ...p, never: !Number.isFinite(ts) }))
+    const [{ results: fresh }, { results: freshCountries }, { results: freshDownloads }] = await Promise.all([
+      c.env.DB.prepare(`SELECT id, title, original_filename, thumbnail_url, created_at FROM assets WHERE status != 'draft' AND COALESCE(visibility, 'public') != 'private' AND created_at >= datetime('now', '-30 days') ORDER BY created_at DESC`).all<any>(),
+      c.env.DB.prepare(`SELECT ac.asset_id, ac.country_code FROM asset_countries ac JOIN assets a ON a.id = ac.asset_id WHERE a.created_at >= datetime('now', '-30 days')`).all<any>(),
+      c.env.DB.prepare(`SELECT DISTINCT asset_id, user_id FROM analytics_events WHERE event_type = 'download' AND timestamp >= datetime('now', '-30 days')`).all<any>(),
+    ])
+    const freshCc = new Map<number, string[]>()
+    for (const r of freshCountries || []) freshCc.set(r.asset_id, [...(freshCc.get(r.asset_id) || []), r.country_code])
+    const downloadedInZone = new Set((freshDownloads || []).filter((r: any) => ids.has(r.user_id)).map((r: any) => r.asset_id))
+    const unseen = (fresh || [])
+      .filter((a: any) => {
+        const cc = freshCc.get(a.id) || []
+        return !zone || !cc.length || cc.some((x) => zone!.has(x))
+      })
+      .filter((a: any) => !downloadedInZone.has(a.id))
+      .map((a: any) => ({ id: a.id, title: a.title || a.original_filename, thumbnail_url: a.thumbnail_url, created_at: a.created_at }))
+
     return c.json({
       days,
+      asleep,
+      unseen,
       zone: zone ? [...zone] : null,
       manager: manager ? { id: manager.id, name: manager.name } : null,
       managers: actor.scope === 'all' ? managers.map((m) => ({ id: m.id, name: m.name })) : [],

@@ -638,7 +638,21 @@
     huge_file: ['Archivos de más de 500 MB', 'Lentos de descargar para los distribuidores.'],
   }
 
+  // Checks that "Edición en lote" can fix in one go: [field, hint].
+  const FIXABLE = {
+    no_line: ['brands', 'Elige la línea y se añade a todos.'],
+    no_category: ['category', 'Elige la categoría y se aplica a todos.'],
+    no_language: ['language', 'Elige el idioma y se aplica a todos.'],
+    language_mismatch: ['language', 'Revisa la lista y fija el idioma correcto.'],
+    no_countries: ['countries', 'Marca los países y se añaden a todos.'],
+    draft: ['status', 'Publícalos todos de una vez.'],
+  }
   const Quality = {
+    fix(checkId) {
+      const ch = (this.data?.checks || []).find((c) => c.id === checkId)
+      if (!ch || !FIXABLE[checkId]) return
+      BCAdmin.bulk.open(ch.items.map((i) => i.id), FIXABLE[checkId][0])
+    },
     data: null,
     loading: false,
     open: null,
@@ -722,6 +736,11 @@
                     <span class="bc-sev bc-sev--${ch.severity}">${ch.count ? sev[ch.severity] : 'Todo bien'}</span>
                     ${ch.count ? `<i class="fas fa-chevron-${open ? 'up' : 'down'}" aria-hidden="true"></i>` : '<i class="fas fa-check" aria-hidden="true"></i>'}
                   </button>
+                  ${open && FIXABLE[ch.id] && window.BCAdmin?.bulk ? `
+                    <div class="bc-check__fix">
+                      <button class="btn-primary bc-small-btn" onclick="BCAdmin.quality.fix('${ch.id}')"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> Corregir ${ch.count === 1 ? 'este material' : `los ${ch.count} a la vez`}</button>
+                      <span class="bc-muted">${FIXABLE[ch.id][1]}</span>
+                    </div>` : ''}
                   ${open ? `
                     <ul class="bc-check__list">
                       ${ch.items.slice(0, 200).map((i) => `

@@ -2588,3 +2588,44 @@ kbd {
   .vc-logo__wordmark { height: 20px; }
   .vc-logo__product { display: none; }
 }
+
+/* Empty search: "close to your search" fallback */
+.vc-similar__title {
+  margin: var(--space-6, 1.5rem) 0 0;
+  font-family: var(--font-family-display);
+  font-weight: var(--font-weight-display, 650);
+  letter-spacing: var(--letter-spacing-display, -0.025em);
+  font-size: 1.125rem;
+}
+
+/* ---- Base: skip link, smoother big grids, touch targets ---- */
+.vc-skip {
+  position: absolute; left: 12px; top: -60px; z-index: 2000;
+  padding: .7rem 1rem; border-radius: var(--radius-md, 10px);
+  background: var(--brand-800, #002245); color: #fff; font-weight: 600; text-decoration: none;
+  transition: top .15s;
+}
+.vc-skip:focus { top: 12px; }
+#asset-grid:focus { outline: none; }
+
+/* Off-screen cards skip layout and paint until they get close. */
+.vc-card { content-visibility: auto; contain-intrinsic-size: auto 340px; }
+.vc-card__preview img { opacity: 0; transition: opacity .25s ease; }
+.vc-card__preview img.is-loaded { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .vc-card__preview img { transition: none; } }
+
+/* Fingers, not cursors: at least 44 × 44 px on touch screens. */
+@media (pointer: coarse) {
+  .vc-btn, .vc-btn--sm, .vc-icon-btn, .vc-btn--icon, .vc-card__favorite, .vc-card__select,
+  .vc-chip-remove, .vc-active-chip, .vc-menu__item, .vc-didyoumean, .vc-filter-option, .vc-filter-group__label {
+    min-height: 44px;
+  }
+  .vc-icon-btn, .vc-btn--icon, .vc-card__favorite, .vc-card__select { min-width: 44px; }
+  .vc-filter-option input[type="checkbox"] { width: 20px; height: 20px; }
+}
+/* Thumbnail still loading: same shimmer as the skeleton cards. */
+.vc-card__preview:has(> img:not(.is-loaded)) {
+  background: linear-gradient(90deg, var(--gray-100) 25%, var(--gray-200) 37%, var(--gray-100) 63%);
+  background-size: 400% 100%;
+  animation: vc-shimmer 1.4s ease infinite;
+}
