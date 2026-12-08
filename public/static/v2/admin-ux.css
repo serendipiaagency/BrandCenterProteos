@@ -295,3 +295,19 @@ td .ux-badge { vertical-align: middle; }
   .ux-cat__text { flex-basis: calc(100% - 60px); }
   .ux-cat__count { min-width: 0; text-align: left; margin-left: 52px; margin-right: auto; }
 }
+
+/* ---------- Collapsible menu groups (like the catalogue filters) ---------- */
+.ux-navgroup { margin-bottom: .25rem !important; border-bottom: 1px solid var(--color-border, #eef1f5); padding-bottom: .25rem; }
+.ux-navgroup__head {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+  padding: .7rem .75rem; border: 0; background: none; cursor: pointer; border-radius: 10px; text-align: left;
+}
+.ux-navgroup__head .sidebar-title { margin: 0 !important; padding: 0 !important; }
+.ux-navgroup__head:hover { background: var(--color-bg-surface-hover, #f5f7fa); }
+.ux-navgroup__head:focus-visible { outline: 2px solid var(--color-focus-ring, #0071f2); outline-offset: -2px; }
+.ux-navgroup__chev { font-size: .7rem; color: var(--gray-400, #a0a9b6); transition: transform .2s; }
+.ux-navgroup.is-open .ux-navgroup__chev { transform: rotate(180deg); }
+.ux-navgroup.has-current > .ux-navgroup__head .sidebar-title { color: var(--brand-800, #002245); }
+.ux-navgroup .sidebar-menu { padding-bottom: .35rem; }
+.ux-navgroup .sidebar-menu[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) { .ux-navgroup__chev { transition: none; } }

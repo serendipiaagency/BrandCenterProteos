@@ -2162,12 +2162,25 @@ const renderSidebar = () => {
       </a>
     </li>
   `
-  const navGroup = (title, items) => `
-    <div class="sidebar-section">
-      <h3 class="sidebar-title">${title}</h3>
-      <ul class="sidebar-menu">${items.join('')}</ul>
+  // Collapsible groups, like the catalogue filters: closed by default, the
+  // group of the current page opens itself, and what you open is remembered.
+  const navGroup = (title, items) => {
+    if (!items.length) return ''
+    const key = title.toLowerCase()
+    const html = items.join('')
+    const current = html.includes('aria-current="page"')
+    const open = current || (window.BCAdmin?.nav?.isOpen?.(key) ?? false)
+    const id = `nav-group-${key.normalize('NFD').replace(/[^a-z]/g, '')}`
+    return `
+    <div class="sidebar-section ux-navgroup ${open ? 'is-open' : ''} ${current ? 'has-current' : ''}">
+      <button type="button" class="ux-navgroup__head" aria-expanded="${open}" aria-controls="${id}" onclick="BCAdmin.nav.group('${key}', this)">
+        <span class="sidebar-title">${title}</span>
+        <i class="fas fa-chevron-down ux-navgroup__chev" aria-hidden="true"></i>
+      </button>
+      <ul class="sidebar-menu" id="${id}" ${open ? '' : 'hidden'}>${html}</ul>
     </div>
   `
+  }
 
   // The brand/category shortcuts filter the asset library; they live in
   // collapsible groups so the main navigation stays short.

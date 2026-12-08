@@ -463,6 +463,20 @@
   // Mobile menu
   // ============================================================
   const Nav = {
+    opened: new Set(JSON.parse(store.get('bc_admin_nav_open', '[]') || '[]')),
+    isOpen(key) {
+      return this.opened.has(key)
+    },
+    // Opens/closes one menu group without redrawing the page.
+    group(key, button) {
+      const section = button.closest('.ux-navgroup')
+      const open = !section.classList.contains('is-open')
+      section.classList.toggle('is-open', open)
+      button.setAttribute('aria-expanded', String(open))
+      section.querySelector('.sidebar-menu').hidden = !open
+      open ? this.opened.add(key) : this.opened.delete(key)
+      store.set('bc_admin_nav_open', JSON.stringify([...this.opened]))
+    },
     toggle(force) {
       const open = typeof force === 'boolean' ? force : !document.body.classList.contains('ux-nav-open')
       document.body.classList.toggle('ux-nav-open', open)

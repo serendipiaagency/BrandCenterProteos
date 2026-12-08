@@ -80,6 +80,13 @@ Todos los comandos con `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID=31ed53ac2
    ```
 
 6. **Fusionar `v2` en `main`.** Al fusionar, GitHub publica la v2 en producción.
+
+   **Importante (desde el 8 de diciembre de 2026):** la PR #3 se fusionó antes de
+   tiempo y se revirtió en `main` (commit `424bcb3`).
+   - Por eso una fusión normal de `v2` no vuelve a traer esos cambios.
+   - Antes hay que deshacer la reversión en `main` (`git revert 424bcb3`) dentro de la
+     misma PR de paso a producción, y después fusionar lo nuevo de `v2`.
+   - Ese commit no puede llegar a `main` antes de los pasos 1–5.
    - Los pasos 6 y 7 van seguidos, sin pausa entre ellos.
    - El `wrangler.jsonc` de la rama ya apunta a la base de datos y al almacenamiento de
      producción.
