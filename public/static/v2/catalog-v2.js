@@ -2562,7 +2562,7 @@ function renderGrid() {
       ? `<button type="button" class="vc-didyoumean" onclick="setSearchQuery(${escapeHtml(JSON.stringify(suggestion))}, { commit: true })">${escapeHtml(suggestion)}</button>`
       : ''
     grid.innerHTML = `
-      <div class="vc-empty" style="grid-column: 1 / -1;">
+      <div class="vc-empty${similar.length ? ' vc-empty--compact' : ''}" style="grid-column: 1 / -1;">
         <div class="vc-empty__icon">${icon(state.favoritesOnly ? 'icon-heart' : state.downloadsOnly ? 'icon-download' : 'icon-search')}</div>
         <p>${message}</p>
         ${suggestion ? `<p class="vc-empty__hint">${t('didYouMean', suggestionButton)}</p>` : ''}

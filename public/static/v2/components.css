@@ -2629,3 +2629,5 @@ kbd {
   background-size: 400% 100%;
   animation: vc-shimmer 1.4s ease infinite;
 }
+.vc-empty--compact { padding-top: var(--space-4, 1rem); padding-bottom: var(--space-2, .5rem); }
+.vc-empty--compact .vc-empty__icon { display: none; }
