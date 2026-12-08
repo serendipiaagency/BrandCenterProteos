@@ -42,7 +42,7 @@ kbd { font-family: var(--font-family-base); font-size: .7rem; font-weight: 600; 
 }
 .ux-kpi:disabled { cursor: default; }
 .ux-kpi:hover:not(:disabled) { border-color: var(--accent-300, #8fc0ff); }
-.ux-kpi__value { font-family: var(--font-family-display); font-size: 2.6rem; line-height: 1; color: var(--brand-800, #002245); font-variant-numeric: tabular-nums; }
+.ux-kpi__value { font-family: var(--font-family-display); font-weight: var(--font-weight-display); letter-spacing: var(--letter-spacing-display); font-size: 2.6rem; line-height: 1; color: var(--brand-800, #002245); font-variant-numeric: tabular-nums; }
 .ux-kpi__value small { font-size: 1.1rem; color: var(--color-text-secondary, #5b6675); }
 .ux-kpi__label { font-weight: 600; font-size: .9rem; }
 .ux-kpi__hint { font-size: .8rem; color: var(--color-text-secondary, #5b6675); }
@@ -159,7 +159,7 @@ td .ux-badge { vertical-align: middle; }
   border-radius: 16px !important;
 }
 .app-content div[style*="linear-gradient(135deg"] i.fas { color: var(--accent-600, #005ed0) !important; opacity: 1 !important; }
-.app-content div[style*="linear-gradient(135deg"] div[style*="font-size: 2"] { font-family: var(--font-family-display); font-weight: 400 !important; color: var(--brand-800, #002245); }
+.app-content div[style*="linear-gradient(135deg"] div[style*="font-size: 2"] { font-family: var(--font-family-display); font-weight: var(--font-weight-display) !important; letter-spacing: var(--letter-spacing-display); color: var(--brand-800, #002245); }
 .app-content div[style*="linear-gradient(135deg"] div[style*="opacity: 0.9"] { opacity: 1 !important; color: var(--color-text-secondary, #5b6675); font-weight: 600; }
 .data-table .brand-badge, .bc-table .brand-badge {
   width: auto !important; height: auto !important; display: inline-flex; align-items: center;
@@ -251,7 +251,7 @@ td .ux-badge { vertical-align: middle; }
 .ux-tile:hover { box-shadow: 0 8px 24px rgba(0, 34, 69, .08); transform: translateY(-2px); }
 .ux-tile__band { height: 72px; display: grid; place-items: center; background: linear-gradient(135deg, var(--c), color-mix(in srgb, var(--c) 70%, #000)); }
 .ux-tile__band img { max-height: 44px; max-width: 70%; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .2)); }
-.ux-tile__mono { font-family: var(--font-family-display); font-size: 1.9rem; color: #fff; letter-spacing: .04em; text-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
+.ux-tile__mono { font-family: var(--font-family-display); font-weight: var(--font-weight-display); letter-spacing: var(--letter-spacing-display); font-size: 1.9rem; color: #fff; letter-spacing: .04em; text-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
 .ux-tile__body { padding: .9rem 1rem .5rem; display: flex; flex-direction: column; gap: .25rem; flex: 1; }
 .ux-tile__title { margin: 0; font-size: 1.05rem; font-weight: 700; }
 .ux-tile__code { margin: 0; font-family: var(--font-family-mono, monospace); font-size: .72rem; color: var(--gray-500, #7a8699); }

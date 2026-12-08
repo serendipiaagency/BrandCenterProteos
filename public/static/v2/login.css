@@ -593,7 +593,8 @@
 .lg-brand__title,
 .lg-card__title {
   font-family: var(--font-family-display);
-  font-weight: var(--font-weight-regular);
+  font-weight: var(--font-weight-display);
+  letter-spacing: var(--letter-spacing-display);
   letter-spacing: -0.005em;
 }
 

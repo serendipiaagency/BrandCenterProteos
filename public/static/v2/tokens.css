@@ -82,7 +82,10 @@
      the ubiquitous geometric sans (Poppins/Inter/Manrope) look. Both from
      the same foundry, so they're designed to sit together. */
   --font-family-base: 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-family-display: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  --font-family-display: 'Schibsted Grotesk', 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Headings: sans-serif grotesk, a little bold and tight. */
+  --font-weight-display: 650;
+  --letter-spacing-display: -0.025em;
   --font-family-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
 
   --font-size-xs:   0.75rem;  /* 12px — meta text, badges */
