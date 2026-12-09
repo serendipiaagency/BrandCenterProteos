@@ -6,6 +6,29 @@ esto está en https://brandcenter.pbserum.com hasta que se apruebe el paso a pro
 
 ---
 
+## 9 de diciembre de 2026 — Ayuda, alta de países y ajustes de zona
+
+- **Ayuda en el catálogo**: botón «Ayuda» en la cabecera (y en «Accesos rápidos», o
+  pulsando <kbd>?</kbd>). Abre un panel con la guía de uso por temas (buscar, filtrar,
+  ver, descargar, favoritos y novedades, idioma), en español o inglés según el idioma
+  elegido, los dos vídeos tutoriales que ya había y a quién escribir si no se encuentra
+  algo. Los vídeos son de la versión anterior; se avisa en el propio panel.
+- **Añadir un país que no está dado de alta** desde cualquier selector de países (subida,
+  edición de un material, edición en lote, usuarios):
+  - Al buscar un país que no existe aparece «Puedes añadirlo», con el nombre, el
+    código ISO ya rellenado (sale del nombre: Groenlandia → GL, Kosovo → XK) y la
+    región. «Añadir y marcar» lo da de alta y lo deja marcado.
+  - Solo para quien puede gestionar la taxonomía (Admin). Si el código ya existe, avisa
+    de qué país es y en qué región está.
+  - En «Regiones y países» el formulario también rellena solo el código y el nombre en
+    inglés al escribir el nombre en español.
+- **Tu zona de un vistazo**: «Ver los N» despliega la lista completa en el mismo sitio;
+  botones con su borde; las miniaturas que no cargan muestran un icono.
+- En la edición en lote, marcar algo en línea, países o etiquetas sin elegir acción
+  pasa a «Añadir» automáticamente.
+- Los títulos de «Métricas por zona», «Calidad del catálogo» y «Regiones y países»
+  tienen ya el mismo estilo que el resto de páginas.
+
 ## 8 de diciembre de 2026 — Mejoras de UX: búsqueda, edición en lote, deshacer, zona y base
 
 Todo en v2 (https://brandcenter-pbserum-v2.pages.dev). Producción no se ha tocado.

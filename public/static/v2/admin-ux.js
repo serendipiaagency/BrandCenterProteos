@@ -449,7 +449,7 @@
             <div class="modal-body">
               <p class="ux-bulk__intro">Solo cambia lo que toques. Al guardar tendrás unos segundos para <strong>deshacer</strong>.</p>
               ${field('brands', 'Línea de producto', 'fa-tags', `${mode('brands', 'Línea')}
-                <div class="bc-checks-grid ux-bulk__opts" id="bk-brands-opts">${lines.map((b) => `<label><input type="checkbox" class="bk-brand" value="${b.id}"> ${esc(b.display_name)}</label>`).join('')}</div>`)}
+                <div class="bc-checks-grid ux-bulk__opts" id="bk-brands-opts" onchange="BCAdmin.bulk.sync()">${lines.map((b) => `<label><input type="checkbox" class="bk-brand" value="${b.id}"> ${esc(b.display_name)}</label>`).join('')}</div>`)}
               <div class="ux-bulk__row">
                 ${field('category', 'Categoría', 'fa-layer-group', `<select class="form-input" id="bk-category" onchange="BCAdmin.bulk.sync()"><option value="__keep">No cambiar</option><option value="">Sin categoría</option>${(state.materialTypes || []).map((m) => `<option value="${m.id}">${esc(m.display_name)}</option>`).join('')}</select>`)}
                 ${field('language', 'Idioma', 'fa-language', `<select class="form-input" id="bk-language" onchange="BCAdmin.bulk.sync()"><option value="">No cambiar</option>${LANGS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>`)}
@@ -457,7 +457,7 @@
               </div>
               ${field('countries', 'Países', 'fa-earth-europe', `${mode('countries', 'Países')}<div class="ux-bulk__opts" id="bk-countries-opts"><div id="bk-countries"></div></div>`)}
               ${(state.labels || []).length ? field('labels', 'Etiquetas', 'fa-bookmark', `${mode('labels', 'Etiquetas')}
-                <div class="bc-checks-grid ux-bulk__opts" id="bk-labels-opts">${state.labels.map((l) => `<label><input type="checkbox" class="bk-label" value="${l.id}"> <span class="ux-badge" style="background:${esc(l.color)};color:${esc(l.text_color)}">${esc(l.name)}</span></label>`).join('')}</div>`) : ''}
+                <div class="bc-checks-grid ux-bulk__opts" id="bk-labels-opts" onchange="BCAdmin.bulk.sync()">${state.labels.map((l) => `<label><input type="checkbox" class="bk-label" value="${l.id}"> <span class="ux-badge" style="background:${esc(l.color)};color:${esc(l.text_color)}">${esc(l.name)}</span></label>`).join('')}</div>`) : ''}
               <p class="bc-form-error" id="bk-error" role="alert" hidden></p>
             </div>
             <div class="modal-footer">
@@ -488,6 +488,9 @@
       const checked = (cls) => Array.from(document.querySelectorAll(`.${cls}:checked`)).map((c) => Number(c.value))
       const verb = { add: 'añadir', remove: 'quitar', set: 'sustituir' }
       const list = (key, values, noun) => {
+        const sel = document.getElementById(`bk-${key}-mode`)
+        // Ticking something without choosing what to do means "add it".
+        if (sel && !sel.value && values.length) sel.value = 'add'
         const m = this.val(`bk-${key}-mode`)
         document.getElementById(`bk-${key}-opts`)?.classList.toggle('is-off', !m)
         if (!m || !values.length) return

@@ -23,7 +23,7 @@ export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: 
   <link href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/axios@1.6.0/dist/axios.min.js"></script>
   <link href="/static/v2/tokens.css?v=5" rel="stylesheet" />
-  <link href="/static/v2/admin-tools.css?v=7" rel="stylesheet" />
+  <link href="/static/v2/admin-tools.css?v=8" rel="stylesheet" />
   <link href="/static/v2/edit-asset.css?v=2" rel="stylesheet" />
   <script src="/static/v2/country-picker.js?v=3"></script>
 </head>
