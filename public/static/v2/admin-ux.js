@@ -192,19 +192,19 @@
       <section class="ux-panel ux-panel--zone">
         <h2 class="ux-panel__title"><i class="fas fa-map-location-dot" aria-hidden="true"></i> ${scoped ? 'Tu zona de un vistazo' : 'Distribuidores de un vistazo'}</h2>
         <h3 class="ux-panel__sub">${asleep.length ? `${asleep.length} ${asleep.length === 1 ? 'distribuidor no ha entrado' : 'distribuidores no han entrado'} en 30 días` : 'Todos han entrado en los últimos 30 días'}</h3>
-        ${asleep.length ? `<ul class="ux-list ux-list--people">${asleep.slice(0, 6).map((p) => `
+        ${asleep.length ? `<ul class="ux-list ux-list--people">${asleep.slice(0, Home.showAllAsleep ? asleep.length : 6).map((p) => `
           <li><span class="ux-list__text"><strong>${who(p)}</strong><small>${p.never ? 'Nunca ha entrado' : `Último acceso ${ago(p.last_login)}`}</small></span>
             <span class="ux-list__acts">
               ${canInvite ? `<button type="button" class="ux-iconbtn" onclick="BCAdmin.people.invite(${p.id})" title="Enlace de invitación" aria-label="Enlace de invitación para ${esc(p.name)}"><i class="fas fa-link"></i></button>` : ''}
               ${canViewAs ? `<button type="button" class="ux-iconbtn" onclick="BCAdmin.people.viewAs(${p.id})" title="Ver como este usuario" aria-label="Ver como ${esc(p.name)}"><i class="fas fa-eye"></i></button>` : ''}
               <a class="ux-iconbtn" href="mailto:${esc(p.email)}" title="Escribir" aria-label="Escribir a ${esc(p.name)}"><i class="fas fa-envelope"></i></a>
             </span></li>`).join('')}</ul>
-          ${asleep.length > 6 ? `<button type="button" class="ux-linklike" onclick="navigateTo('zone')">Ver los ${asleep.length}</button>` : ''}` : ''}
+          ${asleep.length > 6 ? `<button type="button" class="ux-more-link" aria-expanded="${!!Home.showAllAsleep}" onclick="BCAdmin.home.showAllAsleep = !BCAdmin.home.showAllAsleep; render()">${Home.showAllAsleep ? 'Ver menos' : `Ver los ${asleep.length}`} <i class="fas fa-chevron-${Home.showAllAsleep ? 'up' : 'down'}" aria-hidden="true"></i></button>` : ''}` : ''}
         <h3 class="ux-panel__sub">${unseen.length ? `${unseen.length} ${unseen.length === 1 ? 'material nuevo que nadie ha descargado' : 'materiales nuevos que nadie ha descargado'}` : 'Los materiales nuevos ya se están descargando'}</h3>
         ${unseen.length ? `<ul class="ux-list ux-list--assets">${unseen.slice(0, 5).map((a) => `
           <li><a href="/catalog-v2?asset=${a.id}" target="_blank" rel="noopener">
-            <span class="ux-thumb">${a.thumbnail_url ? `<img src="${esc(a.thumbnail_url)}" alt="" loading="lazy">` : '<i class="fas fa-file"></i>'}</span>
-            <span class="ux-list__text"><strong>${esc(a.title)}</strong><small>Subido ${ago(a.created_at)} · cuéntaselo a tus distribuidores</small></span>
+            <span class="ux-thumb">${a.thumbnail_url ? `<img src="${esc(a.thumbnail_url)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('i'), { className: 'fas fa-file' }))">` : '<i class="fas fa-file"></i>'}</span>
+            <span class="ux-list__text"><strong>${esc(a.title)}</strong><small>Subido ${ago(a.created_at)} · ${scoped ? 'cuéntaselo a tus distribuidores' : 'nadie lo ha descargado todavía'}</small></span>
           </a></li>`).join('')}</ul>` : ''}
       </section>`
   }

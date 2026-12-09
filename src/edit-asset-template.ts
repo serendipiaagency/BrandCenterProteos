@@ -1,4 +1,4 @@
-export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: any[], selectedBrandIds: number[], regions: string[], allLabels: any[] = [], selectedLabelIds: number[] = []) {
+export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: any[], selectedBrandIds: number[], regions: string[], allLabels: any[] = [], selectedLabelIds: number[] = [], canAddCountry = false) {
   // Escapes text placed in HTML (titles and descriptions come from users).
   const h = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[ch])
   const sizeText = asset.file_size ? (asset.file_size < 1024 * 1024 ? (asset.file_size / 1024).toFixed(1) + ' KB' : (asset.file_size / (1024 * 1024)).toFixed(1) + ' MB') : 'Tamaño desconocido'
@@ -23,9 +23,9 @@ export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: 
   <link href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/axios@1.6.0/dist/axios.min.js"></script>
   <link href="/static/v2/tokens.css?v=5" rel="stylesheet" />
-  <link href="/static/v2/admin-tools.css?v=6" rel="stylesheet" />
+  <link href="/static/v2/admin-tools.css?v=7" rel="stylesheet" />
   <link href="/static/v2/edit-asset.css?v=2" rel="stylesheet" />
-  <script src="/static/v2/country-picker.js?v=1"></script>
+  <script src="/static/v2/country-picker.js?v=2"></script>
 </head>
 <body class="ea-body">
   <header class="ea-header">
@@ -365,7 +365,7 @@ export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: 
         const regions = await BCGeo.load();
         targeting.countries = regions.flatMap((r) => r.countries.map((c) => c.code));
       }
-      BCCountryPicker.mount(document.getElementById('edit-countries'), { value: targeting.countries, onChange: (v) => (targeting.countries = v) });
+      BCCountryPicker.mount(document.getElementById('edit-countries'), { value: targeting.countries, canAdd: ${canAddCountry ? 'true' : 'false'}, onChange: (v) => (targeting.countries = v) });
       paintAudience();
       host.querySelectorAll('input[name="vis"]').forEach((r) => r.addEventListener('change', () => {
         targeting.visibility = host.querySelector('input[name="vis"]:checked').value;

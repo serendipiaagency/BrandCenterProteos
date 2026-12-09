@@ -64,7 +64,7 @@ export const V2InvitePage: FC = () => {
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Schibsted+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
         <link href="/static/v2/tokens.css?v=5" rel="stylesheet" />
-        <link href="/static/v2/components.css?v=14" rel="stylesheet" />
+        <link href="/static/v2/components.css?v=15" rel="stylesheet" />
         <link href="/static/v2/login.css?v=5" rel="stylesheet" />
       </head>
       <body class="lg-body">

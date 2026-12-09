@@ -211,3 +211,16 @@
 .bc-icon-action + .bc-icon-action { margin-left: .25rem; }
 .bc-icon-action:hover { border-color: var(--accent-500, #0071f2); color: var(--accent-600, #005ed0); }
 .bc-icon-action:focus-visible { outline: 2px solid var(--color-focus-ring, #0071f2); outline-offset: 2px; }
+
+/* Country picker: add a country that isn't registered */
+.bccp__add-note { margin: .25rem 0 0; font-size: .875rem; color: var(--color-text-secondary, #565e6b); }
+.bccp__add { margin-top: .5rem; padding: .8rem 1rem; border: 1px dashed var(--accent-300, #8fc0ff); border-radius: 12px; background: var(--accent-50, #eef5ff); }
+.bccp__add-title { margin: 0 0 .6rem; font-size: .9rem; }
+.bccp__add-row { display: grid; grid-template-columns: 2fr 1fr 2fr auto; gap: .6rem; align-items: end; }
+.bccp__add-row label { display: flex; flex-direction: column; gap: .25rem; font-size: .8rem; font-weight: 600; color: var(--color-text-secondary, #565e6b); }
+.bccp__add-in { border: 1px solid var(--color-border-strong, #c7d0db); border-radius: 8px; padding: .5rem .6rem; font: inherit; font-size: .9rem; background: #fff; min-height: 40px; }
+.bccp__add-code { text-transform: uppercase; }
+.bccp__btn--primary { background: var(--brand-800, #002245); color: #fff; border-color: var(--brand-800, #002245); min-height: 40px; }
+.bccp__btn--primary:disabled { opacity: .6; }
+.bccp__add-error { margin: .5rem 0 0; color: var(--color-error, #b42318); font-size: .85rem; }
+@media (max-width: 640px) { .bccp__add-row { grid-template-columns: 1fr 1fr; } }

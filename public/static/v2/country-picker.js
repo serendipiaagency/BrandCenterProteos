@@ -10,6 +10,8 @@
 ;(function () {
   'use strict'
 
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch])
+  const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
   let geoPromise = null
   const BCGeo = {
     load(force) {
@@ -43,13 +45,48 @@
       })
       return parts.join(' · ')
     },
+    // Name -> ISO code using the browser's own country names, in Spanish
+    // and English ("Kosovo" -> XK, "Luxemburgo" -> LU).
+    guess(name) {
+      const q = norm(name).trim()
+      if (!q || typeof Intl === 'undefined' || !Intl.DisplayNames) return null
+      if (!BCGeo._iso) {
+        BCGeo._iso = []
+        const es = new Intl.DisplayNames(['es'], { type: 'region' })
+        const en = new Intl.DisplayNames(['en'], { type: 'region' })
+        const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+        for (const a of A) for (const b of A) {
+          const code = a + b
+          let nameEs
+          let nameEn
+          try {
+            nameEs = es.of(code)
+            nameEn = en.of(code)
+          } catch {
+            continue
+          }
+          if (!nameEs || nameEs === code || /desconocida|unknown/i.test(nameEs + nameEn)) continue
+          BCGeo._iso.push({ code, name_es: nameEs, name_en: nameEn, keys: [norm(nameEs), norm(nameEn), code.toLowerCase()] })
+        }
+      }
+      return BCGeo._iso.find((x) => x.keys.includes(q)) || BCGeo._iso.find((x) => x.keys.some((k) => k.length > 3 && (k.startsWith(q) || q.startsWith(k)))) || null
+    },
+    async addCountry(body) {
+      const res = await fetch('/api/geo/countries', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || 'No se pudo añadir el país')
+      return BCGeo.load(true)
+    },
     countriesOfRegion(regions, code) {
       return (regions.find((r) => r.code === code)?.countries || []).map((c) => c.code)
     },
   }
 
-  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch])
-  const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
   let uid = 0
 
   function mount(el, opts = {}) {
@@ -62,6 +99,28 @@
       query: '',
     }
     const allowed = (code) => !state.allowed || state.allowed.has(code)
+    const canAdd = () => (opts.canAdd !== undefined ? !!opts.canAdd : ((window.state && window.state.currentUser && window.state.currentUser.permissions) || []).includes('taxonomy.manage'))
+    const addBox = () => {
+      const q = state.query.trim()
+      if (q.length < 3 || !canAdd()) return ''
+      const known = state.regions.flatMap((r) => r.countries.map((c) => ({ ...c, region: r })))
+      const g = BCGeo.guess(q)
+      const existing = g && known.find((c) => c.code === g.code)
+      if (existing) {
+        return `<p class="bccp__add-note">${esc(existing.name_es)} ya está dado de alta en ${esc(existing.region.name_es)}${allowed(existing.code) ? '' : ', pero queda fuera de tu zona'}.</p>`
+      }
+      return `
+        <div class="bccp__add" role="group" aria-label="Añadir país">
+          <p class="bccp__add-title"><strong>«${esc(q)}»</strong> no está dado de alta. Puedes añadirlo:</p>
+          <div class="bccp__add-row">
+            <label>Nombre<input class="bccp__add-in" data-add="name_es" value="${esc(g ? g.name_es : q)}"></label>
+            <label>Código ISO<input class="bccp__add-in bccp__add-code" data-add="code" maxlength="2" value="${esc(g ? g.code : '')}" placeholder="XK"></label>
+            <label>Región<select class="bccp__add-in" data-add="region_code"><option value="">Elige…</option>${state.regions.map((r) => `<option value="${esc(r.code)}">${esc(r.name_es)}</option>`).join('')}</select></label>
+            <button type="button" class="bccp__btn bccp__btn--primary" data-act="add-country" data-en="${esc(g ? g.name_en : '')}">Añadir y marcar</button>
+          </div>
+          <p class="bccp__add-error" role="alert" hidden></p>
+        </div>`
+    }
     const emit = () => opts.onChange && opts.onChange(Array.from(state.value))
 
     function paint() {
@@ -104,6 +163,7 @@
                 </div>`
             }).join('')}
           </div>
+          ${q && !visibleRegions.some((r) => r.countries.some((c) => norm(c.name_es + ' ' + c.name_en + ' ' + c.code).includes(q))) ? `<p class="bccp__add-note">Ningún país coincide con «${esc(state.query)}».</p>${addBox()}` : ''}
           <p class="bccp__hint">Al marcar una región se incluyen todos sus países. Despliégala para excluir los que no apliquen.</p>
         </div>`
       el.querySelectorAll('[data-indeterminate]').forEach((cb) => (cb.indeterminate = true))
@@ -112,6 +172,35 @@
     el.addEventListener('click', (e) => {
       const t = e.target.closest('button')
       if (!t || !el.contains(t)) return
+      if (t.dataset.act === 'add-country') {
+        const box = t.closest('.bccp__add')
+        const val = (k) => box.querySelector(`[data-add="${k}"]`).value.trim()
+        const body = { name_es: val('name_es'), code: val('code').toUpperCase(), region_code: val('region_code'), name_en: t.dataset.en || val('name_es') }
+        const err = box.querySelector('.bccp__add-error')
+        const fail = (msg) => {
+          err.textContent = msg
+          err.hidden = false
+        }
+        if (!body.name_es) return fail('Escribe el nombre del país.')
+        if (!/^[A-Z]{2}$/.test(body.code)) return fail('El código ISO son 2 letras (por ejemplo, XK para Kosovo).')
+        if (!body.region_code) return fail('Elige la región a la que pertenece.')
+        t.disabled = true
+        t.textContent = 'Añadiendo…'
+        BCGeo.addCountry(body).then((regions) => {
+          state.regions = regions
+          if (state.allowed) state.allowed.add(body.code)
+          state.value.add(body.code)
+          state.open.add(body.region_code)
+          state.query = ''
+          paint()
+          emit()
+        }).catch((e2) => {
+          t.disabled = false
+          t.textContent = 'Añadir y marcar'
+          fail(e2.message)
+        })
+        return
+      }
       if (t.dataset.act === 'all') state.regions.forEach((r) => r.countries.forEach((c) => allowed(c.code) && state.value.add(c.code)))
       else if (t.dataset.act === 'none') Array.from(state.value).forEach((c) => allowed(c) && state.value.delete(c))
       else if (t.dataset.open) state.open.has(t.dataset.open) ? state.open.delete(t.dataset.open) : state.open.add(t.dataset.open)

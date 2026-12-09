@@ -80,6 +80,8 @@ const I18N = {
     menuNews: (n) => `Novedades${n ? ` · ${n} en ${NEW_WINDOW_DAYS} días` : ''}`,
     menuQuickSearch: 'Búsqueda rápida',
     menuPassword: 'Cambiar contraseña',
+    help: 'Ayuda',
+    menuHelp: 'Ayuda y guía de uso',
     menuAdmin: 'Panel de administración',
     menuLogout: 'Cerrar sesión',
     hello: (name) => (name ? `Hola, ${name}` : 'Hola'),
@@ -259,6 +261,8 @@ const I18N = {
     menuNews: (n) => `What's new${n ? ` · ${n} in ${NEW_WINDOW_DAYS} days` : ''}`,
     menuQuickSearch: 'Quick search',
     menuPassword: 'Change password',
+    help: 'Help',
+    menuHelp: 'Help and user guide',
     menuAdmin: 'Admin panel',
     menuLogout: 'Sign out',
     hello: (name) => (name ? `Hi, ${name}` : 'Hi'),
@@ -813,6 +817,8 @@ function withTransition(update) {
 // ---- Icons (added to the page's existing inline sprite, so the server
 // template and the demo page don't need to list them) ----
 const EXTRA_ICONS = {
+  'icon-help': '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+  'icon-play': '<polygon points="6 4 20 12 6 20 6 4"/>',
   'icon-check': '<polyline points="20 6 9 17 4 12"/>',
   'icon-grid': '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   'icon-list': '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
@@ -1301,6 +1307,17 @@ function overlaysMarkup() {
       </aside>
     </div>
 
+    <div class="vc-drawer vc-help" id="help" hidden>
+      <div class="vc-drawer__backdrop" onclick="closeHelp()"></div>
+      <aside class="vc-drawer__panel" role="dialog" aria-modal="true" aria-labelledby="help-title">
+        <header class="vc-drawer__header">
+          <h2 class="vc-help__title" id="help-title"></h2>
+          <button type="button" class="vc-icon-btn" onclick="closeHelp()" aria-label="${escapeHtml(t('closeTitle'))}" title="${escapeHtml(t('closeTitle'))}">${icon('icon-close')}</button>
+        </header>
+        <div class="vc-drawer__body" id="help-body"></div>
+      </aside>
+    </div>
+
     <div class="vc-palette" id="palette" hidden>
       <div class="vc-palette__backdrop" onclick="closePalette()"></div>
       <div class="vc-palette__dialog" role="dialog" aria-modal="true" aria-label="${escapeHtml(t('quickSearch'))}">
@@ -1376,8 +1393,9 @@ function setLanguage(lang) {
   closePalette()
   closeSuggest()
   closeAccountMenu()
+  closeHelp()
   // Overlays are static markup: rebuild them in the new language.
-  ;['quicklook', 'palette', 'toast', 'back-to-top'].forEach((id) => document.getElementById(id)?.remove())
+  ;['quicklook', 'help', 'palette', 'toast', 'back-to-top'].forEach((id) => document.getElementById(id)?.remove())
   document.body.insertAdjacentHTML('beforeend', overlaysMarkup())
   translateStatic()
   renderHeaderBar()
@@ -1414,6 +1432,9 @@ function renderHeaderBar() {
     <div class="vc-lang" role="group" aria-label="${escapeHtml(t('languageSwitch'))}">
       ${['es', 'en'].map((l) => `<button type="button" data-lang="${l}" aria-pressed="${state.lang === l}" onclick="setLanguage('${l}')">${l.toUpperCase()}</button>`).join('')}
     </div>
+    <button type="button" class="vc-header-btn" id="help-toggle" onclick="openHelp()" aria-haspopup="dialog" aria-label="${escapeHtml(t('help'))}" title="${escapeHtml(t('menuHelp'))}">
+      ${icon('icon-help')}<span class="vc-header-btn__label">${escapeHtml(t('help'))}</span>
+    </button>
     <button type="button" class="vc-header-btn" id="favorites-toggle" onclick="toggleFavoritesOnly()" aria-pressed="${state.favoritesOnly}" aria-label="${escapeHtml(t('favorites'))}">
       ${icon('icon-heart')}<span class="vc-header-btn__label">${escapeHtml(t('favorites'))}</span><span class="vc-header-btn__badge" id="fav-badge"></span>
     </button>
@@ -1436,6 +1457,7 @@ function renderHeaderBar() {
         <button type="button" class="vc-menu__item" role="menuitem" onclick="closeAccountMenu(); toggleNewOnly(true)">${icon('icon-sparkles')} ${escapeHtml(t('menuNews', newCount))}</button>
         <button type="button" class="vc-menu__item" role="menuitemcheckbox" aria-checked="${state.digestOptIn}" onclick="toggleDigest()">${icon('icon-bolt')} ${escapeHtml(t(state.digestOptIn ? 'digestOn' : 'digestOff'))}</button>
         <button type="button" class="vc-menu__item" role="menuitem" onclick="closeAccountMenu(); openPalette()">${icon('icon-search')} ${escapeHtml(t('menuQuickSearch'))} <span class="vc-menu__keys"><kbd>${IS_MAC ? '⌘' : 'Ctrl'}</kbd><kbd>K</kbd></span></button>
+        <button type="button" class="vc-menu__item" role="menuitem" onclick="closeAccountMenu(); openHelp()">${icon('icon-help')} ${escapeHtml(t('menuHelp'))}</button>
         <a class="vc-menu__item" role="menuitem" href="/change-password">${icon('icon-key')} ${escapeHtml(t('menuPassword'))}</a>
         ${canAdmin ? `<a class="vc-menu__item" role="menuitem" href="/admin">${icon('icon-dashboard')} ${escapeHtml(t('menuAdmin'))}</a>` : ''}
         <div class="vc-menu__divider" role="separator"></div>
@@ -3011,6 +3033,22 @@ function onGlobalKeydown(event) {
   }
   if (paletteOpen) return // the palette input handles its own keys
 
+  const helpEl = document.getElementById('help')
+  if (helpEl && !helpEl.hidden) {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      closeHelp()
+    } else if (event.key === 'Tab') {
+      trapFocus(event, helpEl.querySelector('.vc-drawer__panel'))
+    }
+    return
+  }
+  if (event.key === '?' && !isTypingTarget(event.target)) {
+    event.preventDefault()
+    openHelp()
+    return
+  }
+
   if (quickLookOpen) {
     if (event.key === 'Escape') {
       event.preventDefault()
@@ -3453,6 +3491,148 @@ async function downloadZip(ids, name) {
     renderSelectionBar()
     renderKitBanner()
   }
+}
+
+// ---- Ayuda (user guide) ----
+const HELP_VIDEOS = [
+  { lang: 'es', title: 'Vídeo guía (español)', src: 'https://brandcenter.pbserum.com/api/files/Brand%20Center%20%20ESP.mp4', size: '26,8 MB' },
+  { lang: 'en', title: 'Video guide (English)', src: 'https://brandcenter.pbserum.com/api/files/Brand%20Center%20%20ENG.mp4', size: '26,8 MB' },
+]
+const HELP = {
+  es: {
+    title: 'Ayuda y guía de uso',
+    intro: 'Todo lo que necesitas para encontrar y descargar los materiales de PBSerum.',
+    sections: [
+      ['icon-search', 'Buscar un material', [
+        'Escribe en el buscador lo que necesitas: nombre del producto, tipo de material («folleto», «vídeo», «roll up»…) o idioma.',
+        'No hace falta escribirlo perfecto: encuentra resultados aunque haya faltas y entiende español e inglés.',
+        'Si no hay resultados, te proponemos «¿Quizás querías decir…?» y materiales parecidos.',
+        'Atajo: pulsa <kbd>/</kbd> para ir al buscador, o <kbd>Ctrl</kbd> <kbd>K</kbd> (<kbd>⌘</kbd> <kbd>K</kbd> en Mac) para la búsqueda rápida.',
+      ]],
+      ['icon-layers', 'Filtrar', [
+        'En el panel de la izquierda filtra por línea de producto, categoría, tipo de archivo e idioma.',
+        'Los filtros activos aparecen como etiquetas encima de los resultados; pulsa la × para quitar uno.',
+        '«Compartir vista» copia un enlace con tu búsqueda y filtros para enviárselo a alguien.',
+      ]],
+      ['icon-eye', 'Ver un material', [
+        'Pulsa la imagen de cualquier material para abrir la vista rápida: imagen grande, formato, idioma, tamaño y materiales relacionados.',
+        'Con las flechas ← → del teclado pasas al anterior o al siguiente.',
+      ]],
+      ['icon-download', 'Descargar', [
+        'Cada material tiene su botón de descarga.',
+        'Para descargar varios a la vez, pulsa «Seleccionar», marca los que quieras y «Descargar ZIP».',
+        'En «Mis descargas» tienes todo lo que has descargado, lo más reciente primero.',
+      ]],
+      ['icon-heart', 'Favoritos y novedades', [
+        'Pulsa el corazón de un material para guardarlo en «Mis favoritos». Se guardan en tu cuenta, así que los verás también desde el móvil.',
+        'Los materiales nuevos llevan la etiqueta «Nuevo». En «Accesos rápidos» → «Novedades» ves lo publicado desde tu última visita.',
+      ]],
+      ['icon-globe', 'Idioma', [
+        'Cambia el idioma de la web con los botones ES / EN de arriba.',
+        'Por defecto ves los materiales en tu idioma y los que valen para todos los idiomas; puedes cambiarlo en el filtro «Idioma».',
+      ]],
+    ],
+    videos: 'Vídeos tutoriales',
+    videosNote: 'Los vídeos muestran la versión anterior del Brand Center; las funciones básicas son las mismas.',
+    download: 'Descargar vídeo',
+    contactTitle: '¿No encuentras algo?',
+    contact: 'Escribe a tu area manager o a tu contacto de PBSerum y te ayudamos. Si un material debería estar y no lo ves, puede que no esté disponible para tu país o tu línea de producto.',
+    shortcuts: 'Pulsa <kbd>?</kbd> en cualquier momento para abrir esta ayuda.',
+  },
+  en: {
+    title: 'Help and user guide',
+    intro: 'Everything you need to find and download PBSerum materials.',
+    sections: [
+      ['icon-search', 'Search for a material', [
+        'Type what you need in the search box: product name, type of material ("leaflet", "video", "roll up"…) or language.',
+        'It does not need to be perfect: it finds results despite typos and understands English and Spanish.',
+        'If nothing matches, we suggest "Did you mean…?" and similar materials.',
+        'Shortcut: press <kbd>/</kbd> to jump to the search box, or <kbd>Ctrl</kbd> <kbd>K</kbd> (<kbd>⌘</kbd> <kbd>K</kbd> on Mac) for quick search.',
+      ]],
+      ['icon-layers', 'Filter', [
+        'Use the left panel to filter by product line, category, file type and language.',
+        'Active filters show as chips above the results; press × to remove one.',
+        '"Share view" copies a link with your search and filters so you can send it to someone.',
+      ]],
+      ['icon-eye', 'Preview a material', [
+        'Click the image of any material to open the quick look: large preview, format, language, size and related materials.',
+        'Use the ← → keys to go to the previous or next one.',
+      ]],
+      ['icon-download', 'Download', [
+        'Every material has its own download button.',
+        'To download several at once, press "Select", tick the ones you want and "Download ZIP".',
+        '"My downloads" lists everything you have downloaded, most recent first.',
+      ]],
+      ['icon-heart', 'Favourites and new materials', [
+        'Press the heart on a material to save it to "My favourites". They are stored in your account, so you also see them on your phone.',
+        'New materials carry a "New" label. In "Quick access" → "What\'s new" you see what has been published since your last visit.',
+      ]],
+      ['icon-globe', 'Language', [
+        'Switch the site language with the ES / EN buttons at the top.',
+        'By default you see materials in your language plus those valid for every language; change it in the "Language" filter.',
+      ]],
+    ],
+    videos: 'Video tutorials',
+    videosNote: 'The videos show the previous version of the Brand Center; the basics work the same way.',
+    download: 'Download video',
+    contactTitle: "Can't find something?",
+    contact: 'Write to your area manager or your PBSerum contact and we will help. If a material should be there and you do not see it, it may not be available for your country or product line.',
+    shortcuts: 'Press <kbd>?</kbd> at any time to open this help.',
+  },
+}
+let helpReturnFocus = null
+
+function renderHelp() {
+  const h = HELP[state.lang] || HELP.es
+  document.getElementById('help-title').textContent = h.title
+  const videos = HELP_VIDEOS.slice().sort((a, b) => (a.lang === state.lang ? -1 : b.lang === state.lang ? 1 : 0))
+  document.getElementById('help-body').innerHTML = `
+    <p class="vc-help__intro">${escapeHtml(h.intro)}</p>
+    <div class="vc-help__sections">
+      ${h.sections.map(([iconId, title, items], i) => `
+        <details class="vc-help__item" ${i === 0 ? 'open' : ''}>
+          <summary>${icon(iconId)}<span>${escapeHtml(title)}</span>${icon('icon-chevron-down', 'vc-help__chev')}</summary>
+          <ul>${items.map((line) => `<li>${line}</li>`).join('')}</ul>
+        </details>`).join('')}
+    </div>
+    <h3 class="vc-help__subtitle">${icon('icon-play')} ${escapeHtml(h.videos)}</h3>
+    <p class="vc-help__note">${escapeHtml(h.videosNote)}</p>
+    <div class="vc-help__videos">
+      ${videos.map((v) => `
+        <figure class="vc-help__video">
+          <video controls preload="none" playsinline src="${v.src}"></video>
+          <figcaption><span>${escapeHtml(v.title)}</span><a href="${v.src}" download target="_blank" rel="noopener">${icon('icon-download')} ${escapeHtml(h.download)} · ${v.size}</a></figcaption>
+        </figure>`).join('')}
+    </div>
+    <div class="vc-help__contact">
+      <h3 class="vc-help__subtitle">${escapeHtml(h.contactTitle)}</h3>
+      <p>${escapeHtml(h.contact)}</p>
+    </div>
+    <p class="vc-help__note">${h.shortcuts}</p>
+  `
+}
+
+function openHelp() {
+  const el = document.getElementById('help')
+  if (!el) return
+  helpReturnFocus = document.activeElement
+  renderHelp()
+  el.hidden = false
+  document.body.classList.add('vc-no-scroll')
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('is-open')))
+  el.querySelector('.vc-icon-btn')?.focus({ preventScroll: true })
+}
+
+function closeHelp() {
+  const el = document.getElementById('help')
+  if (!el || el.hidden) return
+  el.querySelectorAll('video').forEach((v) => v.pause())
+  el.classList.remove('is-open')
+  setTimeout(() => {
+    if (!el.classList.contains('is-open')) el.hidden = true
+  }, prefersReducedMotion ? 0 : 250)
+  document.body.classList.remove('vc-no-scroll')
+  helpReturnFocus?.focus?.()
 }
 
 function showToast(message) {

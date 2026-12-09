@@ -504,6 +504,12 @@
       await axios.put(`/api/geo/regions/${code}`, { name_es: name, name_en: nameEn })
       await this.load()
     },
+    guess(name) {
+      const g = window.BCGeo && BCGeo.guess(name)
+      if (!g) return
+      document.getElementById('geo-code').value = g.code
+      document.getElementById('geo-en').value = g.name_en
+    },
     async add() {
       const body = { code: document.getElementById('geo-code').value, name_es: document.getElementById('geo-es').value, name_en: document.getElementById('geo-en').value, region_code: document.getElementById('geo-region').value }
       try {
@@ -544,8 +550,8 @@
           <section class="bc-card">
             <h2 class="bc-card__title">Añadir un país</h2>
             <div class="bc-mu-grid">
+              <label>Nombre en español<input class="form-input" id="geo-es" placeholder="Escribe el nombre y se rellena el resto" oninput="BCAdmin.geo.guess(this.value)"></label>
               <label>Código ISO (2 letras)<input class="form-input" id="geo-code" maxlength="2" placeholder="LU"></label>
-              <label>Nombre en español<input class="form-input" id="geo-es"></label>
               <label>Nombre en inglés<input class="form-input" id="geo-en"></label>
               <label>Región<select class="form-input" id="geo-region">${options('EUROPA')}</select></label>
             </div>
