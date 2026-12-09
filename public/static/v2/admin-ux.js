@@ -13,6 +13,8 @@
   const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
   const perms = () => state.currentUser?.permissions || []
   const has = (p) => perms().includes(p)
+  // Lets shared widgets (country picker) ask what the signed-in user can do.
+  window.BC_PERMS = perms
   const store = {
     get(k, d) {
       try {

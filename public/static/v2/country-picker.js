@@ -99,7 +99,7 @@
       query: '',
     }
     const allowed = (code) => !state.allowed || state.allowed.has(code)
-    const canAdd = () => (opts.canAdd !== undefined ? !!opts.canAdd : ((window.state && window.state.currentUser && window.state.currentUser.permissions) || []).includes('taxonomy.manage'))
+    const canAdd = () => (opts.canAdd !== undefined ? !!opts.canAdd : (typeof window.BC_PERMS === 'function' ? window.BC_PERMS() || [] : []).includes('taxonomy.manage'))
     const addBox = () => {
       const q = state.query.trim()
       if (q.length < 3 || !canAdd()) return ''

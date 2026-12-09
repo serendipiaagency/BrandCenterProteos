@@ -25,7 +25,7 @@ export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: 
   <link href="/static/v2/tokens.css?v=5" rel="stylesheet" />
   <link href="/static/v2/admin-tools.css?v=7" rel="stylesheet" />
   <link href="/static/v2/edit-asset.css?v=2" rel="stylesheet" />
-  <script src="/static/v2/country-picker.js?v=2"></script>
+  <script src="/static/v2/country-picker.js?v=3"></script>
 </head>
 <body class="ea-body">
   <header class="ea-header">
