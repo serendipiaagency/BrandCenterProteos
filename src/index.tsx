@@ -9,6 +9,7 @@ import { V2InvitePage } from './v2-invite-template'
 import { registerV2Features } from './v2-features'
 import { registerV2People } from './v2-people'
 import { registerV2Bulk } from './v2-bulk'
+import { registerV2Zip } from './v2-zip'
 import { forgotPasswordHTML } from './forgot-password-html'
 import { resetPasswordHTML } from './reset-password-html'
 import * as XLSX from 'xlsx'
@@ -302,6 +303,7 @@ app.use('/api/*', cors())
 // v2: favorites, kits, digest preview, catalog quality (src/v2-features.ts)
 registerV2Features(app)
 registerV2Bulk(app)
+registerV2Zip(app)
 // v2: people, roles, countries, targeting, invitations, view-as, zone metrics
 registerV2People(app, { startSession, buildSessionUser, publicUserPayload })
 
@@ -3477,37 +3479,56 @@ app.get('/api/files/:filename{.*}', async (c) => {
   // If the file belongs to an asset, the viewer must be allowed to see that
   // asset (brand + region + not draft). Files not linked to any asset
   // (e.g. brand logos) are available to any signed-in user.
-  if (!isStaff(viewer)) {
-    const url = `/api/files/${filename}`
-    const asset: any = await c.env.DB.prepare(`
-      SELECT id, brand_id, region, status, visibility FROM assets
-      WHERE filename = ? OR file_url = ? OR thumbnail_url = ?
-      LIMIT 1
-    `).bind(filename, url, url).first()
-    if (asset) {
-      const { results: extra } = await c.env.DB.prepare('SELECT brand_id FROM asset_brands WHERE asset_id = ?').bind(asset.id).all()
-      if (!canSeeAsset(viewer, asset, (extra || []).map((r: any) => Number(r.brand_id)), await loadTargeting(c.env.DB))) {
-        return c.json({ error: 'Not allowed' }, 403)
-      }
+  const url = `/api/files/${filename}`
+  const asset: any = await c.env.DB.prepare(`
+    SELECT id, brand_id, region, status, visibility, original_filename, title,
+           (filename = ? OR file_url = ?) AS is_main
+    FROM assets
+    WHERE filename = ? OR file_url = ? OR thumbnail_url = ?
+    ORDER BY is_main DESC
+    LIMIT 1
+  `).bind(filename, url, filename, url, url).first()
+  if (!isStaff(viewer) && asset) {
+    const { results: extra } = await c.env.DB.prepare('SELECT brand_id FROM asset_brands WHERE asset_id = ?').bind(asset.id).all()
+    if (!canSeeAsset(viewer, asset, (extra || []).map((r: any) => Number(r.brand_id)), await loadTargeting(c.env.DB))) {
+      return c.json({ error: 'Not allowed' }, 403)
     }
   }
-  
-  const object = (await c.env.R2.get(filename)) ?? (c.env.R2_PROD_READONLY ? await c.env.R2_PROD_READONLY.get(filename) : null)
+
+  // Range requests (video seeking, ZIP previews) read only the bytes asked for.
+  const rangeHeader = c.req.header('Range')
+  const getOpts: any = rangeHeader ? { range: c.req.raw.headers } : undefined
+  const object: any = (await c.env.R2.get(filename, getOpts)) ?? (c.env.R2_PROD_READONLY ? await c.env.R2_PROD_READONLY.get(filename, getOpts) : null)
 
   if (!object) {
-    console.log('❌ File not found in R2:', filename)
     return c.notFound()
   }
-  
-  console.log('✅ File found in R2:', filename)
-  
-  return new Response(object.body, {
-    headers: {
-      'Content-Type': object.httpMetadata?.contentType || 'application/octet-stream',
-      // private: per-user access, so shared caches must not keep a copy.
-      'Cache-Control': 'private, max-age=86400'
-    }
-  })
+
+  const headers: Record<string, string> = {
+    'Content-Type': object.httpMetadata?.contentType || 'application/octet-stream',
+    // private: per-user access, so shared caches must not keep a copy.
+    'Cache-Control': 'private, max-age=86400',
+    'Accept-Ranges': 'bytes',
+  }
+  // Downloads keep the real name ("Roll up VELURIA 225x225.pdf"), not the
+  // storage code. inline: images and PDFs still preview in the browser.
+  if (asset && Number(asset.is_main)) {
+    const name = String(asset.original_filename || asset.title || filename.split('/').pop() || 'material').replace(/[\r\n"\\]/g, '').trim()
+    const ascii = name.normalize('NFD').replace(/[^\x20-\x7e]/g, '').replace(/[\/:*?<>|]+/g, '-') || 'material'
+    headers['Content-Disposition'] = `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`
+  }
+  let status = 200
+  if (rangeHeader && object.range && object.size !== undefined) {
+    const r = object.range
+    const start = r.offset !== undefined ? r.offset : r.suffix !== undefined ? object.size - r.suffix : 0
+    const length = r.length !== undefined ? r.length : r.suffix !== undefined ? r.suffix : object.size - start
+    headers['Content-Range'] = `bytes ${start}-${start + length - 1}/${object.size}`
+    headers['Content-Length'] = String(length)
+    status = 206
+  } else if (object.size !== undefined) {
+    headers['Content-Length'] = String(object.size)
+  }
+  return new Response(object.body, { status, headers })
 })
 
 // ============================================

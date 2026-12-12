@@ -137,6 +137,12 @@ const I18N = {
     didYouMean: (btn) => `¿Quizás querías decir ${btn}?`,
     searchEverywhere: 'Buscar en todo el catálogo',
     similarTitle: 'Materiales que se parecen a tu búsqueda',
+    zipInside: '¿Qué hay dentro?',
+    zipSummary: (n, size) => `${n} ${n === 1 ? 'archivo' : 'archivos'} · ${size} sin comprimir`,
+    zipTruncated: 'se muestran los primeros',
+    zipRoot: 'Carpeta principal',
+    zipEmpty: 'El ZIP está vacío.',
+    zipUnreadable: 'No se ha podido leer el contenido de este ZIP. Puedes descargarlo igualmente.',
     skipToMaterials: 'Saltar a los materiales',
     newBadge: 'Nuevo',
     quickLook: 'Vista rápida',
@@ -318,6 +324,12 @@ const I18N = {
     didYouMean: (btn) => `Did you mean ${btn}?`,
     searchEverywhere: 'Search the whole catalogue',
     similarTitle: 'Materials close to your search',
+    zipInside: "What's inside?",
+    zipSummary: (n, size) => `${n} ${n === 1 ? 'file' : 'files'} · ${size} uncompressed`,
+    zipTruncated: 'showing the first ones',
+    zipRoot: 'Main folder',
+    zipEmpty: 'The ZIP is empty.',
+    zipUnreadable: 'The contents of this ZIP could not be read. You can still download it.',
     skipToMaterials: 'Skip to materials',
     newBadge: 'New',
     quickLook: 'Quick look',
@@ -2608,6 +2620,18 @@ function previewSourceFor(asset) {
   return asset.thumbnail_url || (isImageType(asset.file_type) ? asset.file_url : null)
 }
 
+// Labels marketing puts on a material (Destacado, Nuevo, Oferta, IA…), in
+// their own colours, as on the current platform.
+function assetLabels(asset) {
+  return Array.isArray(asset.labels) ? asset.labels.filter((l) => l && l.name) : []
+}
+function hasNewLabel(asset) {
+  return assetLabels(asset).some((l) => /^(nuevo|new)$/i.test(String(l.name).trim()))
+}
+function labelBadges(asset, cls) {
+  return assetLabels(asset).map((l) => `<span class="${cls}" style="background:${escapeHtml(l.color || '#002245')};color:${escapeHtml(l.text_color || '#fff')}">${escapeHtml(l.name)}</span>`).join('')
+}
+
 function renderCard(asset) {
   const brand = state.brandsById.get(asset.brand_id)
   const materialType = state.materialTypesById.get(asset.material_type_id)
@@ -2628,8 +2652,9 @@ function renderCard(asset) {
           <span class="vc-card__filetype">${escapeHtml(extLabel(asset))}</span>
           ${langCode && langCode !== 'MUL' ? `<span class="vc-card__lang" title="${escapeHtml(languageName(langCode))}">${escapeHtml(languageShort(langCode))}</span>` : ''}
           ${asset.visibility === 'private' ? `<span class="vc-card__private">${icon('icon-key')} ${escapeHtml(t('privateBadge'))}</span>` : ''}
-          ${isNewAsset(asset) ? `<span class="vc-card__new">${icon('icon-sparkles')} ${escapeHtml(t('newBadge'))}</span>` : ''}
+          ${isNewAsset(asset) && !hasNewLabel(asset) ? `<span class="vc-card__new">${icon('icon-sparkles')} ${escapeHtml(t('newBadge'))}</span>` : ''}
         </span>
+        ${assetLabels(asset).length ? `<span class="vc-card__labels">${labelBadges(asset, 'vc-label')}</span>` : ''}
         <span class="vc-card__hint">${icon('icon-eye')} ${escapeHtml(t('quickLook'))}</span>
       </button>
       <button type="button" class="vc-card__favorite" data-fav-for="${asset.id}" aria-pressed="${isFav}" onclick="toggleFavorite(${asset.id})" title="${escapeHtml(t('favorite'))}" aria-label="${escapeHtml(t('favorite'))}">
@@ -2791,7 +2816,8 @@ function renderQuickLook(asset) {
           <span class="vc-ql__badge" style="background:${info.color};">${icon(info.icon)} ${escapeHtml(extLabel(asset))}</span>
           ${langCode && langCode !== 'MUL' ? `<span class="vc-ql__badge vc-ql__badge--lang">${escapeHtml(languageShort(langCode))}</span>` : ''}
           ${asset.visibility === 'private' ? `<span class="vc-ql__badge vc-ql__badge--private">${icon('icon-key')} ${escapeHtml(t('privateBadge'))}</span>` : ''}
-          ${isNewAsset(asset) ? `<span class="vc-ql__badge vc-ql__badge--new">${icon('icon-sparkles')} ${escapeHtml(t('newBadge'))}</span>` : ''}
+          ${isNewAsset(asset) && !hasNewLabel(asset) ? `<span class="vc-ql__badge vc-ql__badge--new">${icon('icon-sparkles')} ${escapeHtml(t('newBadge'))}</span>` : ''}
+          ${labelBadges(asset, 'vc-ql__badge vc-label')}
         </div>
         <h2 class="vc-ql__title" id="ql-title">${escapeHtml(title)}</h2>
         ${asset.description ? `<p class="vc-ql__desc">${escapeHtml(asset.description)}</p>` : ''}
@@ -2821,6 +2847,12 @@ function renderQuickLook(asset) {
         ${asset.original_filename ? `<div class="vc-ql__meta-wide"><dt>${escapeHtml(t('metaFile'))}</dt><dd class="vc-ql__filename">${escapeHtml(asset.original_filename)}</dd></div>` : ''}
       </dl>
 
+      ${info.kind === 'comprimido' && /zip/i.test(`${info.ext} ${asset.file_type || ''}`) ? `
+        <section class="vc-zip" id="ql-zip" data-zip-for="${asset.id}">
+          <h3 class="vc-ql__section-title">${icon('icon-archive')} ${escapeHtml(t('zipInside'))}</h3>
+          <div class="vc-zip__body"><span class="vc-skeleton vc-zip__skel"></span><span class="vc-skeleton vc-zip__skel"></span><span class="vc-skeleton vc-zip__skel"></span></div>
+        </section>` : ''}
+
       ${related.length ? `
         <section>
           <h3 class="vc-ql__section-title">${escapeHtml(t('related'))}</h3>
@@ -2844,6 +2876,50 @@ function renderQuickLook(asset) {
     </div>
   `
   document.getElementById('ql-body').scrollTop = 0
+  if (document.getElementById('ql-zip')) loadZipContents(asset.id)
+}
+
+// ---- "¿Qué hay dentro?" for ZIP materials ----
+const zipCache = new Map()
+async function loadZipContents(assetId) {
+  const box = () => document.querySelector(`#ql-zip[data-zip-for="${assetId}"] .vc-zip__body`)
+  try {
+    if (!zipCache.has(assetId)) {
+      const res = await fetch(`/api/assets/${assetId}/zip-contents`, { credentials: 'same-origin', headers: api.getHeaders() })
+      if (!res.ok) throw new Error(String(res.status))
+      zipCache.set(assetId, await res.json())
+    }
+    const el = box()
+    if (el) el.innerHTML = renderZipTree(zipCache.get(assetId))
+  } catch {
+    const el = box()
+    if (el) el.innerHTML = `<p class="vc-zip__note">${escapeHtml(t('zipUnreadable'))}</p>`
+  }
+}
+
+function renderZipTree(data) {
+  const files = (data.entries || []).filter((e) => !e.dir)
+  if (!files.length) return `<p class="vc-zip__note">${escapeHtml(t('zipEmpty'))}</p>`
+  // Group by folder, keeping the ZIP's own order.
+  const groups = new Map()
+  files.forEach((f) => {
+    const cut = f.name.lastIndexOf('/')
+    const folder = cut > 0 ? f.name.slice(0, cut) : ''
+    if (!groups.has(folder)) groups.set(folder, [])
+    groups.get(folder).push({ ...f, base: f.name.slice(cut + 1) })
+  })
+  const total = files.reduce((n, f) => n + (f.size || 0), 0)
+  const extOf = (name) => (name.match(/\.([a-z0-9]{1,5})$/i) || [])[1]?.toUpperCase() || ''
+  return `
+    <p class="vc-zip__summary">${escapeHtml(t('zipSummary', files.length, formatFileSize(total)))}${data.truncated ? ` · ${escapeHtml(t('zipTruncated'))}` : ''}</p>
+    <div class="vc-zip__tree">
+      ${Array.from(groups.entries()).map(([folder, list], i) => `
+        <details class="vc-zip__folder" ${i < 3 ? 'open' : ''}>
+          <summary>${icon('icon-archive')}<span>${escapeHtml(folder || t('zipRoot'))}</span><small>${list.length}</small></summary>
+          <ul>${list.slice(0, 300).map((f) => `<li><span class="vc-zip__ext">${escapeHtml(extOf(f.base) || '·')}</span><span class="vc-zip__name" title="${escapeHtml(f.name)}">${escapeHtml(f.base)}</span><span class="vc-zip__size">${formatFileSize(f.size)}</span></li>`).join('')}
+          ${list.length > 300 ? `<li class="vc-zip__more">+${list.length - 300}</li>` : ''}</ul>
+        </details>`).join('')}
+    </div>`
 }
 
 // ============================================

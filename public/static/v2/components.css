@@ -2663,3 +2663,27 @@ kbd {
 .vc-help__contact p { margin: 0; line-height: 1.55; }
 @media (pointer: coarse) { .vc-help__video figcaption a { min-height: 44px; } }
 @media (max-width: 640px) { #help-toggle .vc-header-btn__label { display: none; } }
+
+/* Marketing labels (Destacado, Nuevo, Oferta, IA…) */
+.vc-card__labels { position: absolute; left: var(--space-2); bottom: var(--space-2); right: var(--space-2); display: flex; flex-wrap: wrap; gap: 4px; z-index: 1; pointer-events: none; }
+.vc-label { display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 999px; font-size: 0.6875rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; line-height: 1.2; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.vc-ql__badge.vc-label { font-size: .75rem; }
+
+/* Quick look · ¿Qué hay dentro? (ZIP) */
+.vc-zip { margin-top: var(--space-5, 1.25rem); }
+.vc-zip .vc-ql__section-title { display: flex; align-items: center; gap: .4rem; }
+.vc-zip__skel { display: block; height: 14px; margin: 8px 0; }
+.vc-zip__summary { margin: 0 0 .5rem; font-size: .875rem; color: var(--color-text-secondary); }
+.vc-zip__note { margin: 0; font-size: .875rem; color: var(--color-text-secondary); }
+.vc-zip__tree { border: 1px solid var(--color-border); border-radius: var(--radius-md, 10px); overflow: hidden; max-height: 420px; overflow-y: auto; }
+.vc-zip__folder + .vc-zip__folder { border-top: 1px solid var(--color-border); }
+.vc-zip__folder summary { display: flex; align-items: center; gap: .5rem; padding: .6rem .8rem; min-height: 44px; cursor: pointer; font-weight: 600; font-size: .875rem; background: var(--gray-50); list-style: none; }
+.vc-zip__folder summary::-webkit-details-marker { display: none; }
+.vc-zip__folder summary span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vc-zip__folder summary small { color: var(--color-text-secondary); font-weight: 500; }
+.vc-zip__folder ul { list-style: none; margin: 0; padding: .25rem 0; }
+.vc-zip__folder li { display: grid; grid-template-columns: 3.2rem 1fr auto; gap: .5rem; align-items: center; padding: .35rem .8rem; font-size: .8125rem; }
+.vc-zip__ext { font-size: .6875rem; font-weight: 700; color: var(--color-text-secondary); background: var(--gray-100); border-radius: 4px; padding: 2px 4px; text-align: center; overflow: hidden; text-overflow: ellipsis; }
+.vc-zip__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vc-zip__size { color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.vc-zip__more { color: var(--color-text-secondary); }
