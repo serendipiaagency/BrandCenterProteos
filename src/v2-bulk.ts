@@ -85,7 +85,9 @@ async function write(db: D1Database, rows: Snapshot[], touched: { brands: boolea
   for (const r of rows) {
     if (touched.fields) {
       stmts.push(
-        db.prepare("UPDATE assets SET brand_id = ?, material_type_id = ?, language = ?, status = ?, updated_at = datetime('now') WHERE id = ?")
+        // No updated_at: re-classifying is not a new version (the digest's
+        // "Actualizados" list is for new files and edited content).
+        db.prepare('UPDATE assets SET brand_id = ?, material_type_id = ?, language = ?, status = ? WHERE id = ?')
           .bind(r.brand_id, r.material_type_id, r.language, r.status, r.id),
       )
     }

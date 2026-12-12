@@ -926,7 +926,7 @@
   // ============================================================
   const Digest = {
     data: null,
-    days: 7,
+    days: 14,
     preview: null,
 
     async load() {
@@ -971,7 +971,7 @@
           <header class="bc-page__head">
             <div>
               <h1 class="ad-page-title">Resumen de novedades por email</h1>
-              <p class="bc-muted">Cada distribuidor recibiría solo los materiales nuevos de sus líneas y regiones, en su idioma.</p>
+              <p class="bc-muted">Un email cada dos semanas. Cada distribuidor recibe solo los materiales nuevos y los actualizados de sus líneas y su país, en su idioma, con enlace a la última versión.</p>
             </div>
             <label class="bc-inline">Periodo
               <select class="form-input" onchange="BCAdmin.digest.setDays(this.value)">
@@ -981,20 +981,21 @@
           </header>
           <div class="bc-callout bc-callout--warn">
             <i class="fas fa-circle-pause" aria-hidden="true"></i>
-            <div><strong>Envío desactivado.</strong> Esto es solo una vista previa: no se envía ningún email desde v2. Se activará cuando lo apruebes, con un envío semanal programado.</div>
+            <div><strong>Envío desactivado.</strong> Esto es solo una vista previa: no se envía ningún email desde v2. Se activará cuando lo apruebes, con un envío programado cada dos semanas.</div>
           </div>
           <p><strong>${d.recipients}</strong> de ${d.users.length} distribuidores recibirían el email en este periodo.</p>
           <div class="bc-table-wrap">
             <table class="bc-table">
-              <thead><tr><th>Usuario</th><th>Idioma</th><th>Materiales nuevos</th><th>Acepta emails</th><th></th></tr></thead>
+              <thead><tr><th>Usuario</th><th>Idioma</th><th>Nuevos</th><th>Actualizados</th><th>Acepta emails</th><th></th></tr></thead>
               <tbody>
                 ${d.users.slice(0, 300).map((u) => `
                   <tr>
                     <td><strong>${esc(u.name)}</strong><br><small class="bc-muted">${esc(u.email)}</small></td>
                     <td>${u.language.toUpperCase()}</td>
                     <td>${u.count}</td>
+                    <td>${u.updated || 0}</td>
                     <td>${u.optIn ? 'Sí' : 'No'}</td>
-                    <td>${u.count ? `<button class="btn-secondary bc-small-btn" onclick="BCAdmin.digest.show(${u.id})">Vista previa</button>` : ''}</td>
+                    <td>${u.count || u.updated ? `<button class="btn-secondary bc-small-btn" onclick="BCAdmin.digest.show(${u.id})">Vista previa</button>` : ''}</td>
                   </tr>`).join('')}
               </tbody>
             </table>

@@ -24,10 +24,11 @@ type AssetRow = {
   status: string | null
   visibility: string | null
   created_at: string | null
+  updated_at?: string | null
 }
 
 const ASSET_COLUMNS = `a.id, a.title, a.original_filename, a.description, a.filename, a.file_type, a.file_size,
-  a.file_url, a.thumbnail_url, a.brand_id, a.material_type_id, a.region, a.language, a.status, a.visibility, a.created_at`
+  a.file_url, a.thumbnail_url, a.brand_id, a.material_type_id, a.region, a.language, a.status, a.visibility, a.created_at, a.updated_at`
 
 // All assets plus their secondary lines, loaded once per request.
 async function loadAssets(db: D1Database): Promise<{ assets: AssetRow[]; lines: Map<number, number[]>; targeting: Targeting }> {
@@ -261,16 +262,22 @@ export function registerV2Features(app: any) {
 
   const DIGEST_COPY: Record<string, any> = {
     es: {
-      subject: (n: number) => `${n} ${n === 1 ? 'material nuevo' : 'materiales nuevos'} en el Brand Center`,
+      subject: (n: number, u: number) => n && u ? `${n} ${n === 1 ? 'material nuevo' : 'materiales nuevos'} y ${u} ${u === 1 ? 'actualizado' : 'actualizados'} en el Brand Center` : n ? `${n} ${n === 1 ? 'material nuevo' : 'materiales nuevos'} en el Brand Center` : `${u} ${u === 1 ? 'material actualizado' : 'materiales actualizados'} en el Brand Center`,
       hello: (name: string) => `Hola ${name},`,
-      intro: (n: number, days: number) => `En los últimos ${days} días se ${n === 1 ? 'ha publicado' : 'han publicado'} ${n} ${n === 1 ? 'material' : 'materiales'} para tus líneas:`,
+      intro: (days: number) => `Esto es lo que ha cambiado en el Brand Center en los últimos ${days} días para tus líneas y tu país:`,
+      newTitle: 'Nuevos',
+      updatedTitle: 'Actualizados (ya tienes la última versión en el catálogo)',
+      updatedOn: 'actualizado el',
       cta: 'Ver las novedades',
       footer: 'Recibes este resumen porque tienes acceso al Brand Center de PBSerum. Puedes desactivarlo desde «Accesos rápidos» en el catálogo.',
     },
     en: {
-      subject: (n: number) => `${n} new ${n === 1 ? 'material' : 'materials'} in the Brand Center`,
+      subject: (n: number, u: number) => n && u ? `${n} new and ${u} updated ${n + u === 1 ? 'material' : 'materials'} in the Brand Center` : n ? `${n} new ${n === 1 ? 'material' : 'materials'} in the Brand Center` : `${u} updated ${u === 1 ? 'material' : 'materials'} in the Brand Center`,
       hello: (name: string) => `Hi ${name},`,
-      intro: (n: number, days: number) => `In the last ${days} days, ${n} new ${n === 1 ? 'material was' : 'materials were'} published for your product lines:`,
+      intro: (days: number) => `This is what changed in the Brand Center over the last ${days} days for your product lines and country:`,
+      newTitle: 'New',
+      updatedTitle: 'Updated (the latest version is already in the catalogue)',
+      updatedOn: 'updated on',
       cta: 'See what is new',
       footer: 'You receive this digest because you have access to the PBSerum Brand Center. You can turn it off from "Quick access" in the catalog.',
     },
@@ -302,34 +309,44 @@ export function registerV2Features(app: any) {
     }
     const sessionLike: SessionUser = { ...userRow, brandsAccess, regions, countries, permissions: [], scope: 'all', materialLanguages: [] }
     const since = Date.now() - days * 86400000
-    const fresh = visibleTo(sessionLike, assets, lines, targeting)
-      .filter((a) => a.status !== 'draft' && a.created_at && Date.parse(a.created_at.replace(' ', 'T') + 'Z') >= since)
+    const ts = (v?: string | null) => (v ? Date.parse(String(v).replace(' ', 'T') + (/[zZ+]/.test(String(v)) ? '' : 'Z')) : NaN)
+    const visible = visibleTo(sessionLike, assets, lines, targeting).filter((a) => a.status !== 'draft')
+    const fresh = visible
+      .filter((a) => ts(a.created_at) >= since)
       .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
-    return { user: sessionLike, assets: fresh }
+    // Updated: published before the period and changed (file or details) in it.
+    const updated = visible
+      .filter((a) => ts(a.created_at) < since && ts(a.updated_at) >= since && ts(a.updated_at) - ts(a.created_at) > 3600000)
+      .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))
+    return { user: sessionLike, assets: fresh, updated }
   }
 
-  function digestHtml(origin: string, userRow: any, assets: AssetRow[], days: number) {
+  function digestHtml(origin: string, userRow: any, assets: AssetRow[], days: number, updated: AssetRow[] = []) {
     const lang = digestLanguage(userRow.language)
     const copy = DIGEST_COPY[lang]
-    const rows = assets
-      .slice(0, 12)
-      .map(
-        (a) => `
+    const fmt = (v?: string | null) => (v ? new Date(String(v).replace(' ', 'T') + (/[zZ+]/.test(String(v)) ? '' : 'Z')).toLocaleDateString(lang === 'es' ? 'es-ES' : 'en-GB', { day: 'numeric', month: 'short' }) : '')
+    const list = (items: AssetRow[], withDate: boolean) =>
+      items
+        .slice(0, 12)
+        .map(
+          (a) => `
         <tr><td style="padding:10px 0;border-bottom:1px solid #e6eaf0">
           <a href="${origin}/catalog-v2?asset=${a.id}" style="color:#002245;font-weight:600;text-decoration:none">${escapeHtml(a.title || a.original_filename)}</a>
-          <div style="color:#5b6675;font-size:13px">${escapeHtml((a.file_type || '').split('/').pop())}</div>
+          <div style="color:#5b6675;font-size:13px">${escapeHtml((a.file_type || '').split('/').pop())}${withDate ? ` · ${escapeHtml(copy.updatedOn)} ${escapeHtml(fmt(a.updated_at))}` : ''}</div>
         </td></tr>`,
-      )
-      .join('')
-    const more = assets.length > 12 ? `<p style="color:#5b6675;font-size:13px">+${assets.length - 12}</p>` : ''
+        )
+        .join('') + (items.length > 12 ? `<tr><td style="color:#5b6675;font-size:13px;padding-top:8px">+${items.length - 12}</td></tr>` : '')
+    const section = (title: string, items: AssetRow[], withDate: boolean) =>
+      items.length ? `<p style="font-weight:700;color:#002245;margin:20px 0 4px">${escapeHtml(title)}</p><table width="100%" cellpadding="0" cellspacing="0">${list(items, withDate)}</table>` : ''
     return `<!doctype html><html><body style="margin:0;background:#f5f7fa;font-family:Arial,Helvetica,sans-serif">
       <table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
       <table width="560" cellpadding="0" cellspacing="0" style="background:#fff;border-radius:12px;padding:32px">
         <tr><td style="font-size:20px;color:#002245;font-weight:700;padding-bottom:16px">PBSerum Brand Center</td></tr>
         <tr><td style="color:#1d2530;font-size:15px;line-height:1.5">
           <p>${escapeHtml(copy.hello(userRow.name || ''))}</p>
-          <p>${escapeHtml(copy.intro(assets.length, days))}</p>
-          <table width="100%" cellpadding="0" cellspacing="0">${rows}</table>${more}
+          <p>${escapeHtml(copy.intro(days))}</p>
+          ${section(copy.newTitle, assets, false)}
+          ${section(copy.updatedTitle, updated, true)}
           <p style="padding-top:20px"><a href="${origin}/catalog-v2?nuevos=1" style="background:#0071f2;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">${escapeHtml(copy.cta)}</a></p>
           <p style="color:#8a94a3;font-size:12px;padding-top:16px">${escapeHtml(copy.footer)}</p>
         </td></tr>
@@ -338,7 +355,7 @@ export function registerV2Features(app: any) {
 
   // Who would receive the digest for the period, and how many materials each.
   app.get('/api/admin/digest', async (c: any) => {
-    const days = Math.min(Math.max(Number(c.req.query('days')) || 7, 1), 60)
+    const days = Math.min(Math.max(Number(c.req.query('days')) || 14, 1), 60)
     const data = await loadAssets(c.env.DB)
     const { results: uc } = await c.env.DB.prepare('SELECT user_id, country_code FROM user_countries').all()
     const userCountries = new Map<number, string[]>()
@@ -355,31 +372,33 @@ export function registerV2Features(app: any) {
     `).all()
     const rows = []
     for (const u of users || []) {
-      const { assets } = await digestFor(c, u, days, data, userCountries)
-      rows.push({ id: u.id, name: u.name, email: u.email, role: u.role, language: digestLanguage(u.language), optIn: u.digest_opt_in === 1, count: assets.length })
+      const { assets, updated } = await digestFor(c, u, days, data, userCountries)
+      rows.push({ id: u.id, name: u.name, email: u.email, role: u.role, language: digestLanguage(u.language), optIn: u.digest_opt_in === 1, count: assets.length, updated: updated.length })
     }
-    rows.sort((a, b) => b.count - a.count)
+    rows.sort((a, b) => b.count + b.updated - (a.count + a.updated))
     return c.json({
       days,
       sendingEnabled: false,
-      recipients: rows.filter((r) => r.optIn && r.count > 0).length,
+      frequencyDays: 14,
+      recipients: rows.filter((r) => r.optIn && r.count + r.updated > 0).length,
       users: rows,
     })
   })
 
   app.get('/api/admin/digest/:userId', async (c: any) => {
-    const days = Math.min(Math.max(Number(c.req.query('days')) || 7, 1), 60)
+    const days = Math.min(Math.max(Number(c.req.query('days')) || 14, 1), 60)
     const userRow = await c.env.DB.prepare('SELECT id, email, name, role, region, country, language, brands_access FROM users WHERE id = ?').bind(c.req.param('userId')).first()
     if (!userRow) return c.json({ error: 'User not found' }, 404)
-    const { assets } = await digestFor(c, userRow, days)
+    const { assets, updated } = await digestFor(c, userRow, days)
     const lang = digestLanguage(userRow.language)
     const origin = new URL(c.req.url).origin
     return c.json({
       to: userRow.email,
       language: lang,
-      subject: DIGEST_COPY[lang].subject(assets.length),
+      subject: DIGEST_COPY[lang].subject(assets.length, updated.length),
       count: assets.length,
-      html: digestHtml(origin, userRow, assets, days),
+      updated: updated.length,
+      html: digestHtml(origin, userRow, assets, days, updated),
     })
   })
 

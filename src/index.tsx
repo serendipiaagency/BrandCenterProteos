@@ -2610,7 +2610,8 @@ app.put('/api/assets/:id/file', async (c) => {
         file_url = ?,
         original_filename = ?,
         file_size = ?,
-        file_type = ?
+        file_type = ?,
+        updated_at = datetime('now')
       WHERE id = ?
     `).bind(filename, file_url, original_filename, file_size || null, file_type || null, assetId).run()
 
