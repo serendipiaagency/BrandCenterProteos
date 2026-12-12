@@ -243,7 +243,7 @@
       const q = norm(f.q).trim()
       const list = (state.assets || []).filter((a) => {
         if (f.line && a.brand_id !== Number(f.line) && !(a.brand_ids || []).includes(Number(f.line))) return false
-        if (f.category && String(a.material_type_id || '') !== f.category) return false
+        if (f.category && !(a.material_type_ids || [a.material_type_id]).map(String).includes(f.category)) return false
         if (f.kind && kindOf(a)[0] !== f.kind) return false
         if (f.status === 'published' && a.status === 'draft') return false
         if (f.status === 'draft' && a.status !== 'draft') return false
@@ -305,7 +305,7 @@
     row(a) {
       const [kind, kindLabel] = kindOf(a)
       const selected = state.bulkEditMode && state.selectedAssets.includes(a.id)
-      const mt = (state.materialTypes || []).find((m) => m.id === a.material_type_id)
+      const mts = (a.material_type_ids || [a.material_type_id]).map((id) => (state.materialTypes || []).find((m) => m.id === id)).filter(Boolean)
       return `
         <tr class="${a.status === 'draft' ? 'is-draft' : ''}">
           ${state.bulkEditMode ? `<td><input type="checkbox" ${selected ? 'checked' : ''} onchange="toggleAssetSelection(${a.id})" aria-label="Seleccionar ${esc(a.title)}"></td>` : ''}
@@ -313,7 +313,7 @@
           <td><button type="button" class="ux-linklike" onclick="openAssetEditModal(${a.id})">${esc(a.title || a.original_filename)}</button>
             ${a.status === 'draft' ? ' <span class="ux-badge ux-badge--draft">Borrador</span>' : ''}${a.visibility === 'private' ? ' <span class="ux-badge ux-badge--private">Privado</span>' : ''}</td>
           <td>${esc(a.brand_name || '—')}</td>
-          <td>${esc(mt?.display_name || '—')}</td>
+          <td>${esc(mts.map((m) => m.display_name).join(', ') || '—')}</td>
           <td>${esc(a.visibility === 'private' ? 'Privado' : countriesLabel(a.countries) || '—')}</td>
           <td>${esc(a.language || '—')}</td>
           <td>${esc(kindLabel)} · ${size(a.file_size)}</td>
@@ -450,8 +450,9 @@
               <p class="ux-bulk__intro">Solo cambia lo que toques. Al guardar tendrás unos segundos para <strong>deshacer</strong>.</p>
               ${field('brands', 'Línea de producto', 'fa-tags', `${mode('brands', 'Línea')}
                 <div class="bc-checks-grid ux-bulk__opts" id="bk-brands-opts" onchange="BCAdmin.bulk.sync()">${lines.map((b) => `<label><input type="checkbox" class="bk-brand" value="${b.id}"> ${esc(b.display_name)}</label>`).join('')}</div>`)}
-              <div class="ux-bulk__row">
-                ${field('category', 'Categoría', 'fa-layer-group', `<select class="form-input" id="bk-category" onchange="BCAdmin.bulk.sync()"><option value="__keep">No cambiar</option><option value="">Sin categoría</option>${(state.materialTypes || []).map((m) => `<option value="${m.id}">${esc(m.display_name)}</option>`).join('')}</select>`)}
+              ${field('categories', 'Categorías', 'fa-layer-group', `${mode('categories', 'Categorías')}
+                <div class="bc-checks-grid ux-bulk__opts" id="bk-categories-opts" onchange="BCAdmin.bulk.sync()">${(state.materialTypes || []).map((m) => `<label><input type="checkbox" class="bk-cat" value="${m.id}"> ${esc(m.display_name)}</label>`).join('')}</div>`)}
+              <div class="ux-bulk__row ux-bulk__row--2">
                 ${field('language', 'Idioma', 'fa-language', `<select class="form-input" id="bk-language" onchange="BCAdmin.bulk.sync()"><option value="">No cambiar</option>${LANGS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>`)}
                 ${field('status', 'Estado', 'fa-eye', `<select class="form-input" id="bk-status" onchange="BCAdmin.bulk.sync()"><option value="">No cambiar</option><option value="published">Publicado</option><option value="draft">Borrador (oculto)</option></select>`)}
               </div>
@@ -469,7 +470,7 @@
         </div>`
       this.picker = null
       if (window.BCCountryPicker) this.picker = BCCountryPicker.mount(document.getElementById('bk-countries'), { value: [], onChange: () => this.sync() })
-      const preset = { brands: 'add', countries: 'add', labels: 'add' }[this.focus]
+      const preset = { brands: 'add', countries: 'add', labels: 'add', categories: 'add' }[this.focus]
       if (preset) document.getElementById(`bk-${this.focus}-mode`).value = preset
       this.sync()
       const first = this.host().querySelector(this.focus ? `[data-field="${this.focus}"] select` : 'select')
@@ -498,11 +499,7 @@
         desc.push(`${verb[m]} ${values.length} ${noun}`)
       }
       list('brands', checked('bk-brand'), 'línea(s)')
-      const cat = this.val('bk-category')
-      if (document.getElementById('bk-category') && cat !== '__keep') {
-        ch.material_type_id = cat ? Number(cat) : null
-        desc.push('categoría')
-      }
+      list('categories', checked('bk-cat'), 'categoría(s)')
       if (this.val('bk-language')) {
         ch.language = this.val('bk-language')
         desc.push('idioma')

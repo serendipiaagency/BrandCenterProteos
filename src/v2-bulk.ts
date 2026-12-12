@@ -2,6 +2,7 @@
 // status, countries and labels of many materials at once, and undo it.
 //
 //   POST /api/assets/bulk-update   { asset_ids, changes } -> { updated, undo }
+//   changes.categories / brands / countries / labels: { mode: add|remove|set, values }
 //   POST /api/assets/bulk-restore  { undo }               -> { restored }
 //
 // `undo` is a snapshot of every touched field taken just before the change;
@@ -17,6 +18,7 @@ type Changes = {
   brands?: ListChange<number>
   countries?: ListChange<string>
   labels?: ListChange<number>
+  categories?: ListChange<number>
 }
 type Snapshot = {
   id: number
@@ -27,6 +29,7 @@ type Snapshot = {
   brands: number[]
   countries: string[]
   labels: number[]
+  categories: number[]
 }
 
 const LANGS = new Set(['ESP', 'ENG', 'POR', 'FRA', 'DEU', 'ITA', 'MUL'])
@@ -49,18 +52,21 @@ async function snapshot(db: D1Database, ids: number[]): Promise<Snapshot[]> {
   const out = new Map<number, Snapshot>()
   await chunked(ids, 90, async (part) => {
     const q = part.map(() => '?').join(',')
-    const [assets, brands, countries, labels] = await Promise.all([
+    const [assets, brands, countries, labels, cats] = await Promise.all([
       db.prepare(`SELECT id, brand_id, material_type_id, language, status FROM assets WHERE id IN (${q})`).bind(...part).all<any>(),
       db.prepare(`SELECT asset_id, brand_id FROM asset_brands WHERE asset_id IN (${q})`).bind(...part).all<any>(),
       db.prepare(`SELECT asset_id, country_code FROM asset_countries WHERE asset_id IN (${q})`).bind(...part).all<any>(),
       db.prepare(`SELECT asset_id, label_id FROM asset_labels WHERE asset_id IN (${q})`).bind(...part).all<any>(),
+      db.prepare(`SELECT asset_id, material_type_id FROM asset_material_types WHERE asset_id IN (${q}) ORDER BY position`).bind(...part).all<any>().catch(() => ({ results: [] as any[] })),
     ])
     for (const a of assets.results || []) {
-      out.set(a.id, { id: a.id, brand_id: a.brand_id, material_type_id: a.material_type_id, language: a.language, status: a.status, brands: [], countries: [], labels: [] })
+      out.set(a.id, { id: a.id, brand_id: a.brand_id, material_type_id: a.material_type_id, language: a.language, status: a.status, brands: [], countries: [], labels: [], categories: [] })
     }
     for (const r of brands.results || []) out.get(r.asset_id)?.brands.push(Number(r.brand_id))
     for (const r of countries.results || []) out.get(r.asset_id)?.countries.push(String(r.country_code))
     for (const r of labels.results || []) out.get(r.asset_id)?.labels.push(Number(r.label_id))
+    for (const r of cats.results || []) out.get(r.asset_id)?.categories.push(Number(r.material_type_id))
+    for (const snap of out.values()) if (!snap.categories.length && snap.material_type_id) snap.categories.push(Number(snap.material_type_id))
   })
   return ids.map((id) => out.get(id)).filter(Boolean) as Snapshot[]
 }
@@ -74,7 +80,7 @@ function apply<T>(current: T[], change: ListChange<T> | undefined): T[] {
 }
 
 // Writes the full desired state of each material (used by update and undo).
-async function write(db: D1Database, rows: Snapshot[], touched: { brands: boolean; countries: boolean; labels: boolean; fields: boolean }) {
+async function write(db: D1Database, rows: Snapshot[], touched: { brands: boolean; countries: boolean; labels: boolean; fields: boolean; categories?: boolean }) {
   const stmts: D1PreparedStatement[] = []
   for (const r of rows) {
     if (touched.fields) {
@@ -90,6 +96,10 @@ async function write(db: D1Database, rows: Snapshot[], touched: { brands: boolea
     if (touched.countries) {
       stmts.push(db.prepare('DELETE FROM asset_countries WHERE asset_id = ?').bind(r.id))
       for (const cc of r.countries) stmts.push(db.prepare('INSERT OR IGNORE INTO asset_countries (asset_id, country_code) VALUES (?, ?)').bind(r.id, cc))
+    }
+    if (touched.categories) {
+      stmts.push(db.prepare('DELETE FROM asset_material_types WHERE asset_id = ?').bind(r.id))
+      r.categories.forEach((m, i) => stmts.push(db.prepare('INSERT OR IGNORE INTO asset_material_types (asset_id, material_type_id, position) VALUES (?, ?, ?)').bind(r.id, m, i)))
     }
     if (touched.labels) {
       stmts.push(db.prepare('DELETE FROM asset_labels WHERE asset_id = ?').bind(r.id))
@@ -121,12 +131,21 @@ export function registerV2Bulk(app: any) {
     changes.brands = listChange(raw.brands, ints)
     changes.countries = listChange(raw.countries, codes)
     changes.labels = listChange(raw.labels, ints)
+    changes.categories = listChange(raw.categories, ints)
     if (changes.brands?.mode === 'set' && !changes.brands.values.length) return c.json({ error: 'Un material necesita al menos una línea' }, 400)
 
     const before = await snapshot(c.env.DB, ids)
     const after: Snapshot[] = before.map((s) => {
       const next: Snapshot = { ...s, brands: apply(s.brands, changes.brands), countries: apply(s.countries, changes.countries), labels: apply(s.labels, changes.labels) }
-      if ('material_type_id' in changes) next.material_type_id = changes.material_type_id ?? null
+      if ('material_type_id' in changes) {
+        next.material_type_id = changes.material_type_id ?? null
+        next.categories = next.material_type_id ? [next.material_type_id] : []
+      }
+      if (changes.categories) {
+        next.categories = apply(s.categories, changes.categories)
+        next.material_type_id = next.categories.includes(Number(s.material_type_id)) ? s.material_type_id : next.categories[0] ?? null
+        if (next.material_type_id && next.categories[0] !== next.material_type_id) next.categories = [next.material_type_id, ...next.categories.filter((x) => x !== next.material_type_id)]
+      }
       if (changes.language) next.language = changes.language
       if (changes.status) next.status = changes.status
       if (changes.brands) {
@@ -136,12 +155,13 @@ export function registerV2Bulk(app: any) {
       return next
     })
     const touched = {
-      fields: 'material_type_id' in changes || !!changes.language || !!changes.status || !!changes.brands,
+      fields: 'material_type_id' in changes || !!changes.categories || !!changes.language || !!changes.status || !!changes.brands,
+      categories: 'material_type_id' in changes || !!changes.categories,
       brands: !!changes.brands,
       countries: !!changes.countries,
       labels: !!changes.labels,
     }
-    if (!touched.fields && !touched.countries && !touched.labels) return c.json({ error: 'No hay cambios que aplicar' }, 400)
+    if (!touched.fields && !touched.countries && !touched.labels && !touched.categories) return c.json({ error: 'No hay cambios que aplicar' }, 400)
     await write(c.env.DB, after, touched)
     return c.json({ updated: after.length, undo: { touched, rows: before } })
   })
@@ -158,10 +178,11 @@ export function registerV2Bulk(app: any) {
       brands: ints(r.brands),
       countries: codes(r.countries),
       labels: ints(r.labels),
+      categories: ints(r.categories),
     })).filter((r: Snapshot) => Number.isInteger(r.id) && r.id > 0)
     if (!rows.length) return c.json({ error: 'Nada que deshacer' }, 400)
     const t = undo.touched || {}
-    await write(c.env.DB, rows, { fields: !!t.fields, brands: !!t.brands, countries: !!t.countries, labels: !!t.labels })
+    await write(c.env.DB, rows, { fields: !!t.fields, brands: !!t.brands, countries: !!t.countries, labels: !!t.labels, categories: !!t.categories })
     return c.json({ restored: rows.length })
   })
 }

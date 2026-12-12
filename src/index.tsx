@@ -1670,6 +1670,33 @@ app.delete('/api/material-types/:id', async (c) => {
 // API ROUTES - Assets
 // ============================================
 
+// v2: several categories per material (asset_material_types). The first one
+// is also kept in assets.material_type_id as the main category.
+function categoryIdsFrom(data: any): number[] | null {
+  const raw = Array.isArray(data?.material_type_ids)
+    ? data.material_type_ids
+    : data && 'material_type_id' in data
+      ? [data.material_type_id]
+      : null
+  if (raw === null) return null
+  return Array.from(new Set(raw.map(Number).filter((n: number) => Number.isInteger(n) && n > 0)))
+}
+async function saveCategories(db: D1Database, assetId: number | string, ids: number[]) {
+  const stmts = [db.prepare('DELETE FROM asset_material_types WHERE asset_id = ?').bind(assetId)]
+  ids.forEach((id, i) => stmts.push(db.prepare('INSERT OR IGNORE INTO asset_material_types (asset_id, material_type_id, position) VALUES (?, ?, ?)').bind(assetId, id, i)))
+  await db.batch(stmts).catch((e) => console.error('saveCategories', e))
+}
+async function loadCategoryMap(db: D1Database): Promise<Map<number, number[]>> {
+  const map = new Map<number, number[]>()
+  const { results } = await db.prepare('SELECT asset_id, material_type_id FROM asset_material_types ORDER BY asset_id, position').all<any>().catch(() => ({ results: [] as any[] }))
+  for (const r of results || []) map.set(r.asset_id, [...(map.get(r.asset_id) || []), Number(r.material_type_id)])
+  return map
+}
+function categoriesOf(asset: any, map: Map<number, number[]>): number[] {
+  const list = map.get(asset.id) || []
+  return list.length ? list : asset.material_type_id ? [Number(asset.material_type_id)] : []
+}
+
 app.get('/api/assets', async (c) => {
   const brandId = c.req.query('brand_id')
   const subBrandId = c.req.query('sub_brand_id')
@@ -1708,8 +1735,8 @@ app.get('/api/assets', async (c) => {
   }
   
   if (materialTypeId) {
-    query += ` AND a.material_type_id = ?`
-    params.push(materialTypeId)
+    query += ` AND (a.material_type_id = ? OR EXISTS (SELECT 1 FROM asset_material_types amt WHERE amt.asset_id = a.id AND amt.material_type_id = ?))`
+    params.push(materialTypeId, materialTypeId)
   }
   
   if (search) {
@@ -1739,37 +1766,35 @@ app.get('/api/assets', async (c) => {
   const viewer = c.get('user')!
   const targeting = await loadTargeting(c.env.DB)
 
-  // For each asset, fetch its associated brand_ids and labels in parallel
-  const assetsWithBrands = await Promise.all(
-    (results as any[]).map(async (asset) => {
-      const { results: brandResults } = await c.env.DB.prepare(`SELECT brand_id FROM asset_brands WHERE asset_id = ?`).bind(asset.id).all()
-      let labelResults: any[] = []
+  // Lines, labels and categories in three queries for the whole list (it used
+  // to be two queries per material: ~560 round trips for 280 materials).
+  const [brandLinks, labelLinks, categoryMap] = await Promise.all([
+    c.env.DB.prepare('SELECT asset_id, brand_id FROM asset_brands').all<any>(),
+    c.env.DB.prepare('SELECT al.asset_id, l.id, l.name, l.color, l.text_color FROM asset_labels al JOIN labels l ON al.label_id = l.id ORDER BY l.name').all<any>().catch(() => ({ results: [] as any[] })),
+    loadCategoryMap(c.env.DB),
+  ])
+  const brandsByAsset = new Map<number, number[]>()
+  for (const r of brandLinks.results || []) brandsByAsset.set(r.asset_id, [...(brandsByAsset.get(r.asset_id) || []), Number(r.brand_id)])
+  const labelsByAsset = new Map<number, any[]>()
+  for (const r of labelLinks.results || []) labelsByAsset.set(r.asset_id, [...(labelsByAsset.get(r.asset_id) || []), { id: r.id, name: r.name, color: r.color, text_color: r.text_color }])
+  const assetsWithBrands = (results as any[]).map((asset) => {
+    let regions = []
+    if (asset.region) {
       try {
-        const { results: lr } = await c.env.DB.prepare(`SELECT l.id, l.name, l.color, l.text_color FROM asset_labels al JOIN labels l ON al.label_id = l.id WHERE al.asset_id = ? ORDER BY l.name`).bind(asset.id).all()
-        labelResults = lr
-      } catch (e) {
-        // labels table may not exist yet
+        regions = JSON.parse(asset.region)
+      } catch {
+        regions = [asset.region]
       }
+    }
+    return {
+      ...asset,
+      brand_ids: brandsByAsset.get(asset.id) || [],
+      material_type_ids: categoriesOf(asset, categoryMap),
+      regions,
+      labels: labelsByAsset.get(asset.id) || [],
+    }
+  })
 
-      // Parse regions from JSON string to array
-      let regions = []
-      if (asset.region) {
-        try {
-          regions = JSON.parse(asset.region)
-        } catch {
-          regions = [asset.region]
-        }
-      }
-
-      return {
-        ...asset,
-        brand_ids: brandResults.map((b: any) => b.brand_id),
-        regions: regions,
-        labels: labelResults
-      }
-    })
-  )
-  
   // Same visibility rule as the catalog (lines, countries, drafts, private).
   const filteredAssets = assetsWithBrands
     .filter((asset: any) => canSeeAsset(viewer, asset, asset.brand_ids, targeting))
@@ -1851,7 +1876,9 @@ app.get('/api/assets/:id', async (c) => {
     }
   }
   
+  const singleCategories = categoriesOf(asset, await loadCategoryMap(c.env.DB))
   return c.json({
+    material_type_ids: singleCategories,
     ...asset,
     brand_ids,
     regions
@@ -1901,7 +1928,7 @@ app.post('/api/assets', async (c) => {
       data.file_url,
       primaryBrandId,
       sanitize(data.sub_brand_id),
-      sanitize(data.material_type_id),
+      (categoryIdsFrom(data) || [])[0] ?? sanitize(data.material_type_id),
       regionString,
       sanitize(data.country),
       sanitize(data.regulatory) || 'GLOBAL',
@@ -1930,6 +1957,8 @@ app.post('/api/assets', async (c) => {
     }
 
     console.log(`✅ Asset ${assetId} associated with brands: ${brandIds.join(', ')}`)
+    const newCategories = categoryIdsFrom(data)
+    if (newCategories && newCategories.length) await saveCategories(c.env.DB, assetId, newCategories)
 
     return c.json({ success: true, id: assetId }, {
       headers: {
@@ -1993,7 +2022,7 @@ app.put('/api/assets/:id', async (c) => {
       title: sanitize(data.title),
       description: sanitize(data.description),
       brand_id: sanitize(primaryBrandId),
-      material_type_id: sanitize(data.material_type_id),
+      material_type_id: (categoryIdsFrom(data) || [])[0] ?? sanitize(data.material_type_id),
       region: regionString,  // Store as JSON string
       country: sanitize(data.country),
       regulatory: sanitize(data.regulatory) || 'GLOBAL',
@@ -2023,7 +2052,8 @@ app.put('/api/assets/:id', async (c) => {
         country = ?,
         regulatory = ?,
         language = ?,
-        status = ?
+        status = ?,
+        updated_at = datetime('now')
       WHERE id = ?
     `).bind(
       sanitizedData.title,
@@ -2065,6 +2095,8 @@ app.put('/api/assets/:id', async (c) => {
     }
     
     console.log(`✅ Asset ${id} now associated with brands: ${brandIds.join(', ')}`)
+    const updatedCategories = categoryIdsFrom(data)
+    if (updatedCategories) await saveCategories(c.env.DB, id, updatedCategories)
     
     return c.json({ success: true, changes: result.meta.changes }, {
       headers: {
@@ -3629,7 +3661,7 @@ app.get('/api/public/assets', async (c) => {
   const { brand_id, material_type_id, search } = c.req.query()
   const user = c.get('user')!
 
-  const [assetsResult, linksResult, labelsResult, targeting] = await Promise.all([
+  const [assetsResult, linksResult, labelsResult, targeting, categoryMap] = await Promise.all([
     c.env.DB.prepare(`
       SELECT a.*,
              b.display_name as brand_name,
@@ -3646,6 +3678,7 @@ app.get('/api/public/assets', async (c) => {
     c.env.DB.prepare('SELECT asset_id, brand_id FROM asset_brands').all(),
     c.env.DB.prepare('SELECT al.asset_id, l.id, l.name, l.color, l.text_color FROM asset_labels al JOIN labels l ON al.label_id = l.id ORDER BY l.name').all().catch(() => ({ results: [] })),
     loadTargeting(c.env.DB),
+    loadCategoryMap(c.env.DB),
   ])
   const lines = new Map<number, number[]>()
   for (const r of (linksResult.results || []) as any[]) {
@@ -3664,7 +3697,7 @@ app.get('/api/public/assets', async (c) => {
   const assets = ((assetsResult.results || []) as any[])
     .filter((a) => canSeeAsset(user, a, lines.get(a.id) || [], targeting))
     .filter((a) => !brand_id || a.brand_id === Number(brand_id) || (lines.get(a.id) || []).includes(Number(brand_id)))
-    .filter((a) => !material_type_id || a.material_type_id === Number(material_type_id))
+    .filter((a) => !material_type_id || categoriesOf(a, categoryMap).includes(Number(material_type_id)))
     .filter((a) => !term || [a.title, a.description, a.original_filename].some((v) => String(v || '').toLowerCase().includes(term)))
     .map((a) => {
       let regions: string[] = []
@@ -3676,6 +3709,7 @@ app.get('/api/public/assets', async (c) => {
       return {
         ...a,
         brand_ids: lines.get(a.id) || [],
+        material_type_ids: categoriesOf(a, categoryMap),
         regions,
         countries: targeting.countries.get(a.id) || [],
         labels: labels.get(a.id) || [],
@@ -3881,18 +3915,18 @@ app.get('/admin', (c) => {
         <link href="/static/v2/tokens.css?v=5" rel="stylesheet" />
         <link href="/static/v2/admin-theme.css?v=4" rel="stylesheet" />
         <link href="/static/v2/admin-tools.css?v=8" rel="stylesheet" />
-        <link href="/static/v2/admin-ux.css?v=13" rel="stylesheet" />
+        <link href="/static/v2/admin-ux.css?v=14" rel="stylesheet" />
         <script src="https://cdn.tailwindcss.com"></script>
         <script src="https://cdn.jsdelivr.net/npm/axios@1.6.0/dist/axios.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
       </head>
       <body>
         <div id="app"></div>
-        <script src="/static/app.js?v=42"></script>
+        <script src="/static/app.js?v=43"></script>
         <script src="/static/v2/country-picker.js?v=3"></script>
-        <script src="/static/v2/admin-tools.js?v=7"></script>
+        <script src="/static/v2/admin-tools.js?v=8"></script>
         <script src="/static/v2/admin-people.js?v=4"></script>
-        <script src="/static/v2/admin-ux.js?v=12"></script>
+        <script src="/static/v2/admin-ux.js?v=13"></script>
       </body>
     </html>
   )
@@ -3957,7 +3991,7 @@ app.get('/admin/edit-asset/:id', async (c) => {
 
     const selectedLabelIds = assetLabelRows.map((r: any) => r.label_id)
 
-    const html = generateEditAssetHTML(asset, brands as any[], materialTypes as any[], selectedBrandIds, regions, allLabels as any[], selectedLabelIds, !!viewer?.permissions?.includes('taxonomy.manage'))
+    const html = generateEditAssetHTML(asset, brands as any[], materialTypes as any[], selectedBrandIds, regions, allLabels as any[], selectedLabelIds, !!viewer?.permissions?.includes('taxonomy.manage'), categoriesOf(asset, await loadCategoryMap(c.env.DB)))
     return c.html(html)
   } catch (error) {
     console.error('Edit asset error:', error)

@@ -983,7 +983,7 @@ function buildSearchIndex() {
   state.searchIndex = new Map()
   state.allAssets.forEach((asset) => {
     const lines = Array.from(assetBrandIds(asset)).map((id) => state.brandsById.get(id)?.display_name).filter(Boolean)
-    const materialType = state.materialTypesById.get(asset.material_type_id)
+    const categories = assetCategoryIds(asset).map((id) => state.materialTypesById.get(id)).filter(Boolean)
     const info = fileInfo(asset)
     const langCode = assetLanguage(asset)
     const labels = (asset.labels || []).map((l) => l.name)
@@ -991,7 +991,7 @@ function buildSearchIndex() {
       title: tokenize(assetTitle(asset)),
       meta: tokenize([
         ...lines,
-        mtName(materialType, 'es'), mtName(materialType, 'en'),
+        ...categories.flatMap((mt) => [mtName(mt, 'es'), mtName(mt, 'en')]),
         kindName(info.kind, 'es'), kindName(info.kind, 'en'), info.ext,
         langCode, langCode && languageName(langCode, 'es'), langCode && languageName(langCode, 'en'),
         ...labels,
@@ -1104,7 +1104,7 @@ function filterSuggestions(tokens) {
     if (score > 0) out.push({ kind, id, label, count, icon: iconId, color, score })
   }
   state.brands.forEach((b) => consider('brand', b.id, b.display_name, countAssets((a) => assetBrandIds(a).has(b.id)), 'icon-tag'))
-  state.materialTypes.forEach((mt) => consider('mt', mt.id, mtName(mt), countAssets((a) => a.material_type_id === mt.id), categoryStyle(mt).icon, `${mtName(mt, 'es')} ${mtName(mt, 'en')}`, categoryStyle(mt).color))
+  state.materialTypes.forEach((mt) => consider('mt', mt.id, mtName(mt), countAssets((a) => assetCategoryIds(a).includes(mt.id)), categoryStyle(mt).icon, `${mtName(mt, 'es')} ${mtName(mt, 'en')}`, categoryStyle(mt).color))
   state.fileTypeFacets.forEach((f) => consider('ft', f.id, kindName(f.id), f.count, f.icon, `${kindName(f.id, 'es')} ${kindName(f.id, 'en')} ${f.hint}`, f.color))
   state.languageFacets.forEach((f) => consider('lang', f.id, languageName(f.id), f.count, 'icon-globe', `${languageName(f.id, 'es')} ${languageName(f.id, 'en')}`))
   return out.sort((a, b) => b.score - a.score || b.count - a.count)
@@ -1853,7 +1853,7 @@ function renderHero() {
   const topKind = [...state.fileTypeFacets].filter((f) => f.id !== 'otro').sort((a, b) => b.count - a.count)[1]
   if (topKind) examples.push(kindName(topKind.id).replace(/\s*\(.*\)$/, '').toLowerCase())
   const topCategory = state.materialTypes
-    .map((mt) => ({ mt, n: countAssets((a) => a.material_type_id === mt.id) }))
+    .map((mt) => ({ mt, n: countAssets((a) => assetCategoryIds(a).includes(mt.id)) }))
     .sort((a, b) => b.n - a.n)[0]
   if (topCategory && topCategory.n) examples.push(mtName(topCategory.mt))
 
@@ -1957,7 +1957,7 @@ function facetOptions(options, selectedSet) {
 
 function renderFilterPanel() {
   renderGroup('options-linea', facetOptions(state.brands.map((b) => ({ id: b.id, label: b.display_name, count: countAssets((a) => assetBrandIds(a).has(b.id)) })), state.selectedBrandIds), state.selectedBrandIds, 'brand')
-  renderGroup('options-categoria', facetOptions(state.materialTypes.map((mt) => ({ id: mt.id, label: mtName(mt), count: countAssets((a) => a.material_type_id === mt.id), ...categoryStyle(mt) })), state.selectedMaterialTypeIds), state.selectedMaterialTypeIds, 'mt')
+  renderGroup('options-categoria', facetOptions(state.materialTypes.map((mt) => ({ id: mt.id, label: mtName(mt), count: countAssets((a) => assetCategoryIds(a).includes(mt.id)), ...categoryStyle(mt) })), state.selectedMaterialTypeIds), state.selectedMaterialTypeIds, 'mt')
   renderGroup('options-tipo', facetOptions(state.fileTypeFacets.map((f) => ({ ...f, label: kindName(f.id) })), state.selectedFileTypes), state.selectedFileTypes, 'ft')
   renderGroup('options-idioma', facetOptions(state.languageFacets.map((f) => ({ id: f.id, label: languageName(f.id), count: f.count, code: languageShort(f.id) })), state.selectedLanguages), state.selectedLanguages, 'lang')
   expandGroupsWithSelection()
@@ -1978,6 +1978,12 @@ function setGroupExpanded(groupId, expanded) {
 
 function countAssets(predicate) {
   return state.allAssets.filter(predicate).length
+}
+
+// Every category of a material (v2: several per material; the first is the main one).
+function assetCategoryIds(asset) {
+  const ids = Array.isArray(asset.material_type_ids) && asset.material_type_ids.length ? asset.material_type_ids : asset.material_type_id ? [asset.material_type_id] : []
+  return ids.map(Number)
 }
 
 function assetBrandIds(asset) {
@@ -2281,7 +2287,7 @@ function buildSuggestItems(raw) {
       run: () => setSearchQuery(term, { commit: true }),
     }))
     state.materialTypes
-      .map((mt) => ({ mt, count: countAssets((a) => a.material_type_id === mt.id) }))
+      .map((mt) => ({ mt, count: countAssets((a) => assetCategoryIds(a).includes(mt.id)) }))
       .filter((r) => r.count > 0)
       .sort((a, b) => b.count - a.count)
       .slice(0, 4)
@@ -2468,7 +2474,7 @@ function passesFilters(asset, mine = state.downloadsOnly ? downloadedIds() : nul
       const ids = assetBrandIds(asset)
       if (!Array.from(state.selectedBrandIds).some((id) => ids.has(id))) return false
     }
-    if (state.selectedMaterialTypeIds.size > 0 && !state.selectedMaterialTypeIds.has(asset.material_type_id)) return false
+    if (state.selectedMaterialTypeIds.size > 0 && !assetCategoryIds(asset).some((id) => state.selectedMaterialTypeIds.has(id))) return false
     if (state.selectedFileTypes.size > 0 && !state.selectedFileTypes.has(fileInfo(asset).kind)) return false
     if (state.selectedLanguages.size > 0 && !state.selectedLanguages.has(assetLanguage(asset))) return false
     if (state.favoritesOnly && !state.favorites.has(asset.id)) return false
@@ -2778,7 +2784,7 @@ function relatedAssets(asset, limit = 4) {
     .filter((a) => a.id !== asset.id)
     .map((a) => {
       const sharedBrand = Array.from(assetBrandIds(a)).some((id) => brands.has(id))
-      const sameCategory = a.material_type_id && a.material_type_id === asset.material_type_id
+      const sameCategory = assetCategoryIds(a).some((id) => assetCategoryIds(asset).includes(id))
       return { a, score: (sharedBrand ? 2 : 0) + (sameCategory ? 1 : 0) }
     })
     .filter((r) => r.score > 0)
@@ -2836,9 +2842,8 @@ function renderQuickLook(asset) {
 
       <dl class="vc-ql__meta">
         <div><dt>${escapeHtml(t('metaLine'))}</dt><dd>${brandChips || '—'}</dd></div>
-        <div><dt>${escapeHtml(t('metaCategory'))}</dt><dd>${materialType
-          ? `<button type="button" class="vc-chip vc-chip--link" onclick="closeQuickLook(); setOnlyFilter('mt', ${materialType.id})" title="${escapeHtml(t('seeCategory'))}"><span style="color:${categoryStyle(materialType).color};">${icon(categoryStyle(materialType).icon)}</span> ${escapeHtml(mtName(materialType))}</button>`
-          : '—'}</dd></div>
+        <div><dt>${escapeHtml(t('metaCategory'))}</dt><dd>${assetCategoryIds(asset).map((id) => state.materialTypesById.get(id)).filter(Boolean)
+          .map((mt) => `<button type="button" class="vc-chip vc-chip--link" onclick="closeQuickLook(); setOnlyFilter('mt', ${mt.id})" title="${escapeHtml(t('seeCategory'))}"><span style="color:${categoryStyle(mt).color};">${icon(categoryStyle(mt).icon)}</span> ${escapeHtml(mtName(mt))}</button>`).join(' ') || '—'}</dd></div>
         <div><dt>${escapeHtml(t('metaFormat'))}</dt><dd>${escapeHtml(kindName(info.kind))}${info.ext && extLabel(asset) !== kindName(info.kind).toUpperCase() ? ` · ${escapeHtml(extLabel(asset))}` : ''}${size ? ` · ${size}` : ''}</dd></div>
         <div><dt>${escapeHtml(t('metaLanguage'))}</dt><dd>${langCode
           ? `<button type="button" class="vc-chip vc-chip--link" onclick="closeQuickLook(); setOnlyFilter('lang', '${escapeHtml(langCode)}')">${escapeHtml(languageName(langCode))}</button>`

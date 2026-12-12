@@ -1486,7 +1486,11 @@ const handleFileUpload = async (e) => {
   }
   
   const subBrandValue = $('#upload-subbrand') ? $('#upload-subbrand').value : null
-  const materialTypeValue = $('#upload-material-type').value
+  // Categories in the order they were ticked would be nicer, but list order is
+  // predictable: the first one ticked in the list is the main category.
+  const categoryIds = Array.from(document.querySelectorAll('input[name="upload_category_checkbox"]:checked'))
+    .map(el => parseInt(el.value)).filter(id => id && !isNaN(id))
+  const materialTypeValue = categoryIds.length ? String(categoryIds[0]) : ''
   const regionValue = $('#upload-region').value
   const countryValue = $('#upload-country').value
   const regulatoryValue = $('#upload-regulatory').value
@@ -1551,6 +1555,7 @@ const handleFileUpload = async (e) => {
       brand_ids: brandIds,  // ← Array of brand IDs
       sub_brand_id: subBrandValue && subBrandValue !== '' ? parseInt(subBrandValue) : null,
       material_type_id: materialTypeValue && materialTypeValue !== '' && materialTypeValue !== 'Select type' ? parseInt(materialTypeValue) : null,
+      material_type_ids: categoryIds,
       region: regionValue && regionValue !== '' && regionValue !== 'Select region' ? regionValue : null,
       country: countryValue && countryValue !== '' ? countryValue : null,
       regulatory: regulatoryValue && regulatoryValue !== '' ? regulatoryValue : 'GLOBAL',
@@ -2972,11 +2977,15 @@ const renderUploadModal = () => {
             </div>
 
             <div class="form-group">
-              <label class="form-label">Categoría</label>
-              <select id="upload-material-type" class="form-input">
-                <option value="">Elige categoría</option>
-                ${state.materialTypes.map(type => `<option value="${type.id}">${type.display_name}</option>`).join('')}
-              </select>
+              <label class="form-label">Categorías <small style="font-weight:400;color:var(--color-text-secondary)">(una o varias)</small></label>
+              <div style="border:1px solid #d1d5db;border-radius:8px;padding:8px;max-height:160px;overflow-y:auto;background:#fff;">
+                ${state.materialTypes.map(type => `
+                  <label style="display:flex;align-items:center;gap:8px;padding:4px 4px;border-radius:4px;cursor:pointer;font-size:0.875rem;">
+                    <input type="checkbox" name="upload_category_checkbox" value="${type.id}" style="width:16px;height:16px;" />
+                    ${type.display_name}
+                  </label>
+                `).join('')}
+              </div>
             </div>
           </div>
           

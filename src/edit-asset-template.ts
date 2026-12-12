@@ -1,4 +1,4 @@
-export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: any[], selectedBrandIds: number[], regions: string[], allLabels: any[] = [], selectedLabelIds: number[] = [], canAddCountry = false) {
+export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: any[], selectedBrandIds: number[], regions: string[], allLabels: any[] = [], selectedLabelIds: number[] = [], canAddCountry = false, selectedCategoryIds: number[] = []) {
   // Escapes text placed in HTML (titles and descriptions come from users).
   const h = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[ch])
   const sizeText = asset.file_size ? (asset.file_size < 1024 * 1024 ? (asset.file_size / 1024).toFixed(1) + ' KB' : (asset.file_size / (1024 * 1024)).toFixed(1) + ' MB') : 'Tamaño desconocido'
@@ -55,12 +55,6 @@ export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: 
       <section class="ea-card">
         <h2 class="ea-card__title">Clasificación</h2>
         <div class="ea-grid-2">
-          <label class="ea-field"><span>Categoría</span>
-            <select id="material_type" name="material_type" class="ea-input">
-              <option value="">Sin categoría</option>
-              ${materialTypes.map((t: any) => `<option value="${t.id}" ${asset.material_type_id == t.id ? 'selected' : ''}>${h(t.display_name_es || t.display_name_en)}</option>`).join('')}
-            </select>
-          </label>
           <label class="ea-field"><span>Idioma</span>
             <select id="language" name="language" class="ea-input">
               ${LANGS.map(([v, l]) => `<option value="${v}" ${asset.language === v ? 'selected' : ''}>${l}</option>`).join('')}
@@ -72,6 +66,12 @@ export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: 
             </select>
           </label>
         </div>
+        <fieldset class="ea-field ea-fieldset">
+          <legend>Categorías <small>Marca todas en las que el distribuidor podría buscarlo. La primera marcada es la principal.</small></legend>
+          <div class="ea-checks">
+            ${materialTypes.map((t: any) => `<label class="ea-check"><input type="checkbox" name="category_checkbox" value="${t.id}" ${(selectedCategoryIds.length ? selectedCategoryIds : asset.material_type_id ? [Number(asset.material_type_id)] : []).includes(Number(t.id)) ? 'checked' : ''} /> <span>${h(t.display_name_es || t.display_name_en)}</span></label>`).join('')}
+          </div>
+        </fieldset>
         <fieldset class="ea-field ea-fieldset">
           <legend>Líneas de producto</legend>
           <div class="ea-checks">
@@ -398,7 +398,10 @@ export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: 
       
       const brand_ids = Array.from(document.querySelectorAll('input[name="brand_checkbox"]:checked')).map(el => parseInt(el.value));
       
-      const material_type_id = document.getElementById('material_type').value || null;
+      // Keep the current main category first, then the rest in list order.
+      const checkedCats = Array.from(document.querySelectorAll('input[name="category_checkbox"]:checked')).map(el => parseInt(el.value));
+      const mainCat = ${Number(asset.material_type_id) || 0};
+      const material_type_ids = checkedCats.includes(mainCat) ? [mainCat, ...checkedCats.filter(id => id !== mainCat)] : checkedCats;
       
       const regionsSelect = document.getElementById('regions');
       const regions = Array.from(regionsSelect.selectedOptions).map(opt => opt.value);
@@ -415,7 +418,7 @@ export function generateEditAssetHTML(asset: any, brands: any[], materialTypes: 
         title: title || 'Untitled',
         description: description || null,
         brand_ids: brand_ids,
-        material_type_id: material_type_id ? parseInt(material_type_id) : null,
+        material_type_ids: material_type_ids,
         regions: regions,
         country: country,
         regulatory: regulatory,

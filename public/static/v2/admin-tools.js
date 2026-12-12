@@ -641,7 +641,7 @@
   // Checks that "Edición en lote" can fix in one go: [field, hint].
   const FIXABLE = {
     no_line: ['brands', 'Elige la línea y se añade a todos.'],
-    no_category: ['category', 'Elige la categoría y se aplica a todos.'],
+    no_category: ['categories', 'Marca una o varias categorías y se añaden a todos.'],
     no_language: ['language', 'Elige el idioma y se aplica a todos.'],
     language_mismatch: ['language', 'Revisa la lista y fija el idioma correcto.'],
     no_countries: ['countries', 'Marca los países y se añaden a todos.'],
